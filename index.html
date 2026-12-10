@@ -270,7 +270,7 @@ function derive(){
 function nameOf(id){return PIDX[id]?PIDX[id].name:'(나간 사람)'}
 function rounds(){var a=[];for(var k in raw.rounds){var r=raw.rounds[k];if(r&&r.epoch===ST.epoch&&Number.isInteger(r.round)&&typeof r.winner==='string')a.push(r)}return a.sort(function(x,y){return x.round-y.round})}
 function bonusOf(r){var n=Number(r.bonus);return n>0?n:0}
-function deltaOf(r,id){var b=r.bets&&r.bets[id],d=0;if(b&&b.amount>0){var mm=Number(r.mult)>=1?Number(r.mult):2;d=b.pick===r.winner?Math.round(b.amount*mm):-b.amount}return d+(id===r.winner?bonusOf(r):0)}
+function deltaOf(r,id){var b=r.bets&&r.bets[id],d=0;if(b&&b.amount>0){var mm=Number(r.mult)>=1?Number(r.mult):2;d=b.pick===r.winner?Math.round(b.amount*mm)-b.amount:-b.amount}return d+(id===r.winner?bonusOf(r):0)}
 function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});adjList().forEach(function(a){for(var id in a.amounts)if(bal[id]!=null)bal[id]+=Number(a.amounts[id])||0});var c=loanState().cash;for(var id2 in c)if(bal[id2]!=null)bal[id2]+=c[id2];return bal}
 /* loans: cash is added at once; whatever is still owed when a round is settled grows by that round's interest rate */
 function loanState(){
@@ -424,7 +424,7 @@ var ACTIONS={
 
 /* ---------- views ---------- */
 function betRows(betsOf,winner,mult,me,bonus){
-  var rows=PL.map(function(p,idx){var b=betsOf(p.id);return{p:p,idx:idx,b:b,d:winner==null?null:(b?(b.pick===winner?Math.round(b.amount*mult):-b.amount):0)+(p.id===winner?(bonus||0):0)}});
+  var rows=PL.map(function(p,idx){var b=betsOf(p.id);return{p:p,idx:idx,b:b,d:winner==null?null:(b?(b.pick===winner?Math.round(b.amount*mult)-b.amount:-b.amount):0)+(p.id===winner?(bonus||0):0)}});
   if(winner!=null)rows.sort(function(a,b){return b.d-a.d||a.idx-b.idx});
   var h='<div class="scroll"><table><thead><tr><th>이름</th><th>건 사람</th><th class="r">건 금액</th>'+(winner!=null?'<th class="r">손익</th>':'')+'</tr></thead><tbody>';
   rows.forEach(function(r){
@@ -440,7 +440,7 @@ function calcText(){
   var me=meId();if(!me)return'';var bal=balances()[me],a=int(betDraft.amount,0);
   if(!(a>=1))return'금액을 입력하세요. 최대 '+won(bal)+'원까지 걸 수 있어요.';
   if(a>bal)return'가진 돈('+won(bal)+'원)보다 많아요.';
-  return won(a)+'원 걸기 → 맞히면 +'+won(Math.round(a*ST.mult))+'원, 틀리면 −'+won(a)+'원';
+  var back=Math.round(a*ST.mult);return won(a)+'원 걸기 → 맞히면 '+won(back)+'원을 돌려받아 +'+won(back-a)+'원, 틀리면 −'+won(a)+'원';
 }
 function vJoin(){
   if(MYNAME&&!loaded())return'<section class="card"><h2>'+esc(MYNAME)+' 님으로 접속 중</h2><p class="sub">이전에 하던 내용을 불러오고 있습니다.</p></section>';
@@ -580,7 +580,7 @@ function vAdmin(){
   var bets=curBets(),ph=ST.phase,h='';
   /* round control */
   h+='<section class="card"><header class="rh"><h2>'+ST.round+'라운드 진행</h2><span class="pill '+ph+'">'+{open:'배팅 중',locked:'배팅 마감',done:'결과 발표'}[ph]+'</span></header>';
-  if(ph!=='done')h+='<div class="field"><span class="lab">이번 라운드 배당</span><div class="step"><button class="btn small" data-act="mult" data-d="-0.5" aria-label="배당 내리기">−</button><b>'+fm(ST.mult)+'</b><button class="btn small" data-act="mult" data-d="0.5" aria-label="배당 올리기">+</button><span class="sub">1,000원 걸어 맞히면 +'+won(1000*ST.mult)+'원</span></div></div>';
+  if(ph!=='done')h+='<div class="field"><span class="lab">이번 라운드 배당</span><div class="step"><button class="btn small" data-act="mult" data-d="-0.5" aria-label="배당 내리기">−</button><b>'+fm(ST.mult)+'</b><button class="btn small" data-act="mult" data-d="0.5" aria-label="배당 올리기">+</button><span class="sub">1,000원 걸어 맞히면 원금 포함 '+won(1000*ST.mult)+'원을 받음</span></div></div>';
   if(ph==='open'){
     var miss=PL.filter(function(p){return!bets[p.id]}).map(function(p){return esc(p.name)});
     h+='<p class="sub">배팅 완료 '+Object.keys(bets).length+' / '+PL.length+(miss.length?' · 아직: '+miss.join(', '):'')+'</p><button class="btn primary" data-act="close"'+(PL.length<2?' disabled':'')+'>배팅 마감하기</button>';
