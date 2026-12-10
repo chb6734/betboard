@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>배팅판</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{/* layout: one phone-width column, tabs under the header; CrowdWorks navy + blue, pill buttons; gains red, losses blue (Korean market convention) */
+--bg:#F4F5F7;--surface:#FFFFFF;--soft:#E9ECF0;--ink:#000C17;--muted:#5B6672;--line:#DADFE5;--brand:#2E7DFF;--on-brand:#FFFFFF;--tint:#E4EEFF;--tint-ink:#1659DB;--up:#E5343D;--down:#1F6BEA;
+--body:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#000C17;--surface:#19232C;--soft:#202D39;--ink:#F4F5F7;--muted:#97A0AF;--line:#2B3A48;--brand:#2E7DFF;--on-brand:#FFFFFF;--tint:#12305E;--tint-ink:#9CC2FF;--up:#FF6B72;--down:#6FA6FF}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#000C17;--surface:#19232C;--soft:#202D39;--ink:#F4F5F7;--muted:#97A0AF;--line:#2B3A48;--brand:#2E7DFF;--on-brand:#FFFFFF;--tint:#12305E;--tint-ink:#9CC2FF;--up:#FF6B72;--down:#6FA6FF}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);letter-spacing:-.01em}
+h1,h2,h3,p{margin:0}
+h2{font-size:20px;font-weight:800;line-height:1.25;text-wrap:balance}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.wrap{max-width:620px;margin:0 auto;padding:0 16px 56px}
+.num{font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}.zero{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:12px;max-width:620px;margin:0 auto;padding:16px 16px 8px}
+.hd{flex:1;display:flex;align-items:center;gap:9px;min-width:0}
+.hd i{width:12px;height:12px;border-radius:50%;background:var(--brand);flex:none}
+.hd h1{font-size:22px;font-weight:800;line-height:1;white-space:nowrap}
+.conn{margin-left:auto;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.conn.live{background:var(--tint);color:var(--tint-ink)}
+.conn.warn{background:var(--ink);color:var(--bg)}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs div{max-width:620px;margin:0 auto;padding:0 8px;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabs a{text-align:center;padding:12px 0 10px;font-weight:700;font-size:15px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent}
+.tabs a[aria-current="page"]{color:var(--ink);border-color:var(--brand)}
+.note{margin:12px 0 0;padding:11px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:500}
+</style>
+<header class="top">
+  <div class="hd">
+    <i aria-hidden="true"></i>
+    <h1>배팅판</h1>
+    <span class="conn" id="conn">연결 중</span>
+  </div>
+</header>
+<nav class="tabs" aria-label="화면"><div>
+  <a href="#bet" data-tab="bet">배팅</a>
+  <a href="#rank" data-tab="rank">순위</a>
+  <a href="#dice" data-tab="dice">주사위</a>
+  <a href="#lots" data-tab="lots">제비</a>
+  <a href="#admin" data-tab="admin">관리자</a>
+</div></nav>
+
+<style>
+main{display:flex;flex-direction:column;gap:12px;padding-top:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:20px 18px;display:flex;flex-direction:column;gap:14px}
+.sub{color:var(--muted);font-size:14px}
+.q{font-weight:700}
+.rh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rh h2{margin-right:auto}
+.pill{font-size:13px;font-weight:700;padding:4px 11px;border-radius:99px}
+.pill.open{background:var(--brand);color:var(--on-brand)}
+.pill.locked{background:var(--ink);color:var(--bg)}
+.pill.done{background:var(--soft);color:var(--ink)}
+.odds{font-size:13px;font-weight:700;padding:4px 11px;border-radius:99px;background:var(--tint);color:var(--tint-ink)}
+.names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nm{min-height:50px;padding:6px 4px;border:1.5px solid var(--line);background:var(--surface);border-radius:14px;font-weight:700;overflow-wrap:anywhere;line-height:1.2}
+.nm[aria-pressed="true"]{border-color:var(--brand);background:var(--brand);color:var(--on-brand)}
+.btn{min-height:50px;padding:0 20px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);font-weight:700}
+.btn.primary,.btn.go{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.danger{border-color:var(--up);color:var(--up)}
+.btn.small{min-height:38px;padding:0 14px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>.btn{flex:1}
+.link{background:none;border:0;padding:4px 0;font-size:14px;font-weight:500;text-decoration:underline;color:inherit}
+label,.lab{font-size:13px;font-weight:700;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+input[type=text],input[type=password],select{width:100%;min-height:48px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface)}
+input:focus-visible,select:focus-visible{outline:0;border-color:var(--brand);box-shadow:0 0 0 3px var(--tint)}
+.join{display:flex;gap:8px}
+.join input{flex:1;min-width:0;font-size:18px;font-weight:700;min-height:54px}
+.join .btn{min-height:54px;white-space:nowrap}
+.amt{display:flex;align-items:center;gap:8px}
+.amt input{font-size:28px;font-weight:800;min-height:60px;text-align:right}
+.amt span{font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:36px;padding:0 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--surface);font-size:14px;font-weight:700}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tag{display:inline-block;padding:3px 11px;border-radius:99px;background:var(--soft);font-size:13px;font-weight:600}
+.tag.ok{background:var(--tint);color:var(--tint-ink)}
+.calc{font-size:14px;font-weight:600;padding:11px 14px;border-radius:12px;background:var(--soft)}
+.me{background:var(--brand);color:#fff;border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:2px}
+.me-top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.me-name{font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.me-bal{font-size:44px;font-weight:800;line-height:1.15;letter-spacing:-.02em}
+.me-bal small{font-size:18px;font-weight:700;margin-left:3px}
+.me-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.me-meta span{background:#fff;color:#000C17;border-radius:99px;padding:4px 12px;font-size:14px;font-weight:700}
+.me-meta span.up{color:#D92B34}.me-meta span.down{color:#1659DB}
+.win{display:flex;align-items:center;gap:12px;padding:16px;border-radius:16px;background:var(--tint);color:var(--tint-ink)}
+.win span{font-weight:700;font-size:14px;padding:3px 10px;border-radius:99px;background:var(--brand);color:var(--on-brand)}
+.win b{font-size:28px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;color:var(--ink)}
+.mine-res{font-size:22px;font-weight:800;line-height:1.3}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:12px;font-weight:700;color:var(--muted);text-align:left;padding:6px;border-bottom:1.5px solid var(--line);white-space:nowrap}
+td{padding:11px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th.r,td.r{text-align:right}
+td.r{font-variant-numeric:tabular-nums;font-weight:700}
+tr.mine td{background:var(--tint)}
+tr:last-child td{border-bottom:0}
+.hit{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--brand);color:var(--on-brand);margin-left:5px}
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lb li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg)}
+.lb li.mine{background:var(--tint)}
+.lb .rk{width:32px;height:32px;border-radius:50%;display:grid;place-content:center;font-size:15px;font-weight:800;background:var(--soft)}
+.lb li.first .rk{background:var(--brand);color:var(--on-brand)}
+.lb .who{font-weight:700;overflow-wrap:anywhere}
+.lb .amount{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;line-height:1.25}
+.lb .amount small{display:block;font-size:12px}
+.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.plist li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:12px;background:var(--bg);font-weight:700}
+.plist li span{flex:1;overflow-wrap:anywhere}
+</style>
+<style>
+.dice{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;padding:14px 0}
+.die{width:86px;height:86px;padding:13px;border-radius:20px;background:var(--surface);border:2px solid var(--ink);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.die i{margin:3px;border-radius:50%}
+.die i.on{background:var(--ink)}
+.die[data-v="1"] i.on{background:var(--up);margin:-3px}
+.die.idle{opacity:.3}
+.die.roll{animation:shake .18s linear infinite}
+@keyframes shake{0%{transform:rotate(-9deg) translateY(-6px)}50%{transform:rotate(9deg) translateY(2px)}100%{transform:rotate(-9deg) translateY(-6px)}}
+.dsum{text-align:center;font-size:24px;font-weight:800;line-height:1.2}
+.dby{text-align:center;color:var(--muted);font-size:14px}
+.lots{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px}
+.lot{aspect-ratio:1;border:0;border-radius:16px;padding:4px;background:var(--brand);color:var(--on-brand);font-size:26px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;transition:transform .15s}
+.lot:disabled{opacity:1}
+.lot.wait:disabled{opacity:.45}
+.lot[aria-pressed="true"]{transform:scale(1.07);box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--ink)}
+.lot.taken{cursor:default;background:var(--surface);color:var(--ink);border:2px solid var(--tc);font-size:15px;line-height:1.2}
+.lot.taken b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.lot.taken span{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--tc);color:#fff}
+.lot.fresh{animation:flip .5s ease-out}
+@keyframes flip{from{transform:rotateY(180deg) scale(.7)}to{transform:none}}
+.confirm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 12px 12px 16px;border-radius:16px;background:var(--tint);color:var(--tint-ink);font-weight:700}
+.confirm .btn{margin-left:auto}
+.teams{display:flex;flex-direction:column;gap:6px}
+.team{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--bg)}
+.team b{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--tc);color:#fff;white-space:nowrap}
+.team span{flex:1;font-weight:600;overflow-wrap:anywhere}
+.team i{font-style:normal;color:var(--muted);font-size:13px;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.step{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step b{font-size:24px;font-weight:800;min-width:58px;text-align:center}
+.err{color:var(--up);font-weight:700;font-size:14px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;text-align:center}
+#toast.show{opacity:1}
+</style>
+<div class="wrap">
+  <div id="notes"></div>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+(function(){
+'use strict';
+/* Firebase Realtime Database 주소. 비어 있으면 이 기기에서만 동작합니다. */
+var DB_URL='https://betboard-f052b-default-rtdb.asia-southeast1.firebasedatabase.app';
+var ROOT='betboard';
+var PASS='369369';
+var TEAM='ABCDEFGHIJ';
+var TC=['#E5343D','#2E7DFF','#12A36B','#D97A00','#7A4FD6','#0E97A6','#D23B8A','#5B6672','#9A7B00','#3F51B5'];
+var PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+var main=document.getElementById('main'), notes=document.getElementById('notes'), connEl=document.getElementById('conn'), toastEl=document.getElementById('toast');
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function won(n){return Math.round(n).toLocaleString('ko-KR')}
+function sg(n){return n>0?'+'+won(n):n<0?'−'+won(-n):'0'}
+function cls(n){return n>0?'up':n<0?'down':'zero'}
+function fm(m){return (Math.round(m*10)/10)+'배'}
+function int(v,d){var n=parseInt(v,10);return isFinite(n)?n:d}
+function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
+function rnd(n){var a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=rnd(i+1),t=a[i];a[i]=a[j];a[j]=t}return a}
+function cleanName(s){s=String(s==null?'':s);try{s=s.normalize('NFC')}catch(e){}return s.replace(/\s+/g,' ').trim().slice(0,10)}
+/* the same name always maps to the same id, so typing it again resumes that player */
+function pid(name){var b=new TextEncoder().encode(cleanName(name).toLowerCase()),h='n';for(var i=0;i<b.length;i++)h+=(b[i]<16?'0':'')+b[i].toString(16);return h}
+var toastT;
+function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(function(){toastEl.classList.remove('show')},2800)}
+
+/* ---------- store: the whole game lives under one database node and every phone listens to it ---------- */
+function getAt(t,path){var p=path.split('/'),o=t;for(var i=0;i<p.length;i++){if(o==null||typeof o!=='object')return null;o=o[p[i]]}return o==null?null:o}
+function setAt(t,path,v){var p=path.split('/'),o=t;for(var i=0;i<p.length-1;i++){if(o[p[i]]==null||typeof o[p[i]]!=='object')o[p[i]]={};o=o[p[i]]}if(v===null)delete o[p[p.length-1]];else o[p[p.length-1]]=v}
+function memStore(){
+  var tree={},cb=null;function emit(){if(cb)cb(JSON.parse(JSON.stringify(tree)))}
+  return{set:function(p,d){setAt(tree,p,JSON.parse(JSON.stringify(d)));emit();return Promise.resolve()},
+    del:function(p){setAt(tree,p,null);emit();return Promise.resolve()},
+    claim:function(p,ok,d){if(!ok(getAt(tree,p)))return Promise.reject({code:'taken'});setAt(tree,p,d);emit();return Promise.resolve()},
+    listen:function(f){cb=f;Promise.resolve().then(emit)}};
+}
+function fbStore(url){
+  firebase.initializeApp({databaseURL:url});
+  var root=firebase.database().ref(ROOT);
+  return{set:function(p,d){return root.child(p).set(d)},
+    del:function(p){return root.child(p).remove()},
+    claim:function(p,ok,d){return root.child(p).transaction(function(cur){return ok(cur)?d:undefined}).then(function(r){if(!r.committed)throw{code:'taken'}})},
+    listen:function(f){
+      root.on('value',function(sn){f(sn.val()||{})},function(){CONN='denied';R()});
+      firebase.database().ref('.info/connected').on('value',function(sn){var on=!!sn.val();if(CONN==='denied')return;CONN=on?'live':(LOADED?'lost':'wait');R()});
+    }};
+}
+
+/* ---------- state ---------- */
+var S=null, CONN='wait', LOADED=false;
+var raw={cfg:null,st:null,dice:null,draw:null,players:{},bets:{},rounds:{},lots:{}};
+var CFG, ST, DRAW, DICE, PL=[], PIDX={};
+var MYNAME='', nameDraft='', addDraft='';
+var ADMIN=false, ACT=null, histSel=null, diceCount=2, pwDraft='', pwErr=false;
+var betKey='', betDraft={pick:null,amount:''};
+var cfgDraft=null, cfgDirty=false, cfgSrc='';
+var drawEx={}, winDraft=null, fixing=false, lotSel=null, busy=false;
+var ARM={key:'',until:0}, DICE_SEEN, ROLL_UNTIL=0, prevLots={}, composing=false, pending=false;
+
+function loaded(){return LOADED}
+function derive(){
+  var d=raw.cfg||{}, mult=Number(d.mult);if(!(mult>=1&&mult<=100))mult=2;
+  CFG={n:clamp(int(d.n,9),2,30),teams:clamp(int(d.teams,2),2,10),start:clamp(int(d.start,10000),1,1000000000),mult:mult};
+  PL=[];PIDX={};
+  for(var k in raw.players){var p=raw.players[k],nm=p?cleanName(p.name):'';if(nm&&/^n[0-9a-f]+$/.test(k))PL.push({id:k,name:nm,at:Number(p.at)||0})}
+  PL.sort(function(a,b){return a.at-b.at||(a.id<b.id?-1:1)});
+  PL.forEach(function(p){PIDX[p.id]=p});
+  var s=raw.st||{}, m=Number(s.mult);
+  ST={epoch:int(s.epoch,1),round:Math.max(1,int(s.round,1)),phase:['open','locked','done'].indexOf(s.phase)>=0?s.phase:'open',mult:(m>=1&&m<=100)?m:CFG.mult};
+  var w=raw.draw;DRAW=null;
+  if(w&&Array.isArray(w.members)&&Array.isArray(w.assign)&&w.assign.length===w.members.length&&w.members.length>=2){
+    DRAW={id:w.id,members:w.members.map(String),assign:w.assign.map(function(x){return clamp(int(x,0),0,9)}),teams:clamp(int(w.teams,2),1,10)};
+  }
+  var c=raw.dice;DICE=(c&&Array.isArray(c.vals)&&c.vals.length)?{vals:c.vals.slice(0,3).map(function(v){return clamp(int(v,1),1,6)}),by:String(c.by||''),n:c.n}:null;
+}
+function nameOf(id){return PIDX[id]?PIDX[id].name:'(나간 사람)'}
+function rounds(){var a=[];for(var k in raw.rounds){var r=raw.rounds[k];if(r&&r.epoch===ST.epoch&&Number.isInteger(r.round)&&typeof r.winner==='string')a.push(r)}return a.sort(function(x,y){return x.round-y.round})}
+function deltaOf(r,id){var b=r.bets&&r.bets[id];if(!b||!(b.amount>0))return 0;var mm=Number(r.mult)>=1?Number(r.mult):2;return b.pick===r.winner?Math.round(b.amount*mm):-b.amount}
+function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});return bal}
+function ranks(bal){var o={};PL.forEach(function(p){o[p.id]=1+PL.filter(function(x){return bal[x.id]>bal[p.id]}).length});return o}
+function curBets(){var o={};for(var k in raw.bets){var b=raw.bets[k];if(b&&PIDX[k]&&b.epoch===ST.epoch&&b.round===ST.round&&PIDX[b.pick]&&Number.isInteger(b.amount)&&b.amount>0)o[k]=b}return o}
+function meId(){if(ADMIN&&ACT&&PIDX[ACT])return ACT;if(!MYNAME)return null;var id=pid(MYNAME);return PIDX[id]?id:null}
+function lotMap(){var o={};if(!DRAW)return o;for(var k in raw.lots){var l=raw.lots[k],i=int(k.slice(1),-1);if(l&&l.draw===DRAW.id&&i>=0&&i<DRAW.members.length&&typeof l.player==='string')o[i]=l.player}return o}
+function tab(){var h=location.hash.slice(1);return['bet','rank','dice','lots','admin'].indexOf(h)>=0?h:'bet'}
+function setMyName(n){MYNAME=n;try{if(n)localStorage.setItem('betboard-name',n);else localStorage.removeItem('betboard-name')}catch(e){}}
+
+/* ---------- writes ---------- */
+function W(fn){
+  if(!S||!loaded()){toast('아직 연결 중이에요. 잠시 후 다시 눌러 주세요.');return Promise.resolve(false)}
+  return Promise.resolve().then(fn).then(function(){return true},function(e){
+    toast(e&&e.code==='taken'?'방금 다른 분이 가져간 제비예요. 다른 걸 골라 주세요.':e&&e.code==='PERMISSION_DENIED'?'데이터베이스 규칙이 저장을 막고 있어요. 주최자에게 알려 주세요.':'저장하지 못했어요. 다시 시도해 주세요.');return false});
+}
+function stDoc(o){return{epoch:o.epoch,round:o.round,phase:o.phase,mult:o.mult}}
+function armed(key){if(ARM.key===key&&Date.now()<ARM.until){ARM.key='';return true}ARM={key:key,until:Date.now()+4000};setTimeout(R,4100);R();return false}
+function isArmed(key){return ARM.key===key&&Date.now()<ARM.until}
+function addPlayer(rawName,asMe){
+  var name=cleanName(rawName);
+  if(!name){toast('이름을 적어 주세요.');return}
+  if(!loaded()){toast('아직 연결 중이에요. 잠시 후 다시 눌러 주세요.');return}
+  var id=pid(name);
+  if(PIDX[id]){
+    if(asMe){setMyName(PIDX[id].name);nameDraft='';betKey='';toast(PIDX[id].name+' 님, 이어서 진행합니다.');R()}
+    else toast('이미 있는 이름이에요.');
+    return;
+  }
+  if(PL.length>=CFG.n){toast(asMe?'정원 '+CFG.n+'명이 다 찼어요. 이미 참가했다면 처음 적은 이름 그대로 입력해 주세요.':'정원 '+CFG.n+'명이 다 찼어요. 게임 설정에서 총 인원을 늘려 주세요.');return}
+  W(function(){return S.set('players/'+id,{name:name,at:Date.now()})}).then(function(ok){
+    if(!ok)return;if(asMe){setMyName(name);nameDraft='';toast(name+' 님, 참가했습니다.')}else{addDraft=''}R()});
+}
+
+var ACTIONS={
+  leave:function(){if(ADMIN&&ACT){ACT=null;R();return}nameDraft='';setMyName('');betKey='';R()},
+  pick:function(i){betDraft.pick=i;R()},
+  amt:function(i,b){var me=meId();if(!me)return;betDraft.amount=String(Math.max(1,Math.floor(balances()[me]*Number(b.dataset.f))));R()},
+  bet:function(){var me=meId();if(!me||ST.phase!=='open')return;var bal=balances()[me],a=int(betDraft.amount,0);
+    if(!betDraft.pick||!PIDX[betDraft.pick]){toast('누가 1등 할지 먼저 골라 주세요.');return}
+    if(!(a>=1)){toast('걸 금액을 입력해 주세요.');return}
+    if(a>bal){toast('가진 돈('+won(bal)+'원)보다 많이 걸 수 없어요.');return}
+    var pk=betDraft.pick;W(function(){return S.set('bets/'+me,{epoch:ST.epoch,round:ST.round,pick:pk,amount:a,at:Date.now()})}).then(function(ok){if(ok)toast(nameOf(pk)+'에게 '+won(a)+'원 걸었습니다.')})},
+  unbet:function(){var me=meId();if(!me||ST.phase!=='open')return;W(function(){return S.del('bets/'+me)}).then(function(ok){if(ok){betDraft={pick:null,amount:''};R()}})},
+  dn:function(i){diceCount=+i;R()},
+  roll:function(){if(Date.now()<ROLL_UNTIL)return;var v=[];for(var i=0;i<diceCount;i++)v.push(1+rnd(6));var me=meId();W(function(){return S.set('game/dice',{vals:v,by:me||'',n:Date.now()})})},
+  hist:function(i){histSel=+i;R()},
+  lot:function(i){i=+i;if(lotMap()[i]!=null)return;lotSel=lotSel===i?null:i;R()},
+  draw:function(){
+    var me=meId(),i=lotSel;if(busy||!DRAW||!me||i==null)return;
+    var lm=lotMap();for(var k in lm){if(lm[k]===me){toast('이미 제비를 뽑았어요.');return}}
+    busy=true;var id=DRAW.id;
+    W(function(){return S.claim('lots/s'+i,function(d){return!(d&&d.draw===id&&typeof d.player==='string')},{draw:id,player:me,at:Date.now()})
+    }).then(function(){busy=false;lotSel=null;R()});
+  },
+  lock:function(){ADMIN=false;ACT=null;fixing=false;R()},
+  close:function(){W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'locked',mult:ST.mult}))})},
+  reopen:function(){winDraft=null;W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'open',mult:ST.mult}))})},
+  mult:function(i,b){var m=clamp(Math.round((ST.mult+Number(b.dataset.d))*10)/10,1,100);W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:ST.phase,mult:m}))})},
+  win:function(i){winDraft=i;R()},
+  fix:function(){fixing=!fixing;winDraft=null;R()},
+  settle:function(){
+    var w=winDraft;if(!w||!PIDX[w])return;var rs=rounds(),ex=rs.filter(function(r){return r.round===ST.round})[0],doc;
+    if(ex){doc={epoch:ex.epoch,round:ex.round,winner:w,mult:ex.mult,bets:JSON.parse(JSON.stringify(ex.bets||{})),at:Date.now()}}
+    else{var bal=balances(rs),cb=curBets(),bets={};for(var k in cb){var a=Math.min(cb[k].amount,bal[k]);if(a>0)bets[k]={pick:cb[k].pick,amount:a}}
+      doc={epoch:ST.epoch,round:ST.round,winner:w,mult:ST.mult,bets:bets,at:Date.now()}}
+    W(function(){return S.set('rounds/e'+ST.epoch+'r'+ST.round,doc).then(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'done',mult:doc.mult}))})})
+     .then(function(ok){if(ok){winDraft=null;fixing=false;histSel=null;toast(ST.round+'라운드 결과를 확정했습니다.')}})},
+  next:function(){fixing=false;winDraft=null;histSel=null;W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round+1,phase:'open',mult:CFG.mult}))})},
+  ex:function(i){if(drawEx[i])delete drawEx[i];else drawEx[i]=1;R()},
+  startdraw:function(){
+    var mem=PL.filter(function(p){return!drawEx[p.id]}).map(function(p){return p.id});
+    if(mem.length<2){toast('제비뽑기 참가자를 2명 이상 골라 주세요.');return}
+    if(DRAW&&!armed('startdraw'))return;
+    var t=Math.min(CFG.teams,mem.length),as=[];for(var j=0;j<mem.length;j++)as.push(j%t);shuffle(as);
+    lotSel=null;W(function(){return S.set('game/draw',{id:Date.now(),members:mem,assign:as,teams:t})}).then(function(ok){if(ok)toast('제비뽑기를 열었습니다. 제비 탭에서 뽑아 주세요.')})},
+  enddraw:function(){if(!armed('enddraw'))return;W(function(){return S.del('game/draw')})},
+  savecfg:function(){
+    var d=cfgDraft,n=clamp(int(d.n,9),2,30),mult=Number(d.mult);
+    if(!(mult>=1&&mult<=100)){toast('배당은 1~100 사이 숫자로 입력해 주세요.');return}
+    mult=Math.round(mult*10)/10;
+    var start=int(d.start,0);if(!(start>=1)){toast('시작 금액을 1원 이상으로 입력해 주세요.');return}
+    if(n<PL.length){toast('이미 '+PL.length+'명이 참가 중이에요. 총 인원은 그 이상이어야 합니다.');return}
+    var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult};
+    W(function(){return S.set('game/config',doc).then(function(){if(ST.phase==='open')return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'open',mult:mult}))})})
+     .then(function(ok){if(ok){cfgDirty=false;cfgDraft=null;toast('설정을 저장했습니다.');R()}})},
+  rm:function(i){if(!armed('rm'+i))return;if(ACT===i)ACT=null;W(function(){return S.del('players/'+i)})},
+  reset:function(){if(!armed('reset'))return;
+    var rs=rounds(),ep=ST.epoch;
+    W(function(){return S.set('game/state',stDoc({epoch:ep+1,round:1,phase:'open',mult:CFG.mult})).then(function(){
+      return rs.reduce(function(p,r){return p.then(function(){return S.del('rounds/e'+ep+'r'+r.round).catch(function(){})})},Promise.resolve())})})
+     .then(function(ok){if(ok){histSel=null;winDraft=null;fixing=false;toast('모두 '+won(CFG.start)+'원, 1라운드로 초기화했습니다.')}})},
+  clearall:function(){if(!armed('clearall'))return;var ids=PL.map(function(p){return p.id});ACT=null;
+    W(function(){return ids.reduce(function(p,k){return p.then(function(){return S.del('players/'+k)})},Promise.resolve())}).then(function(ok){if(ok)toast('참가자를 모두 지웠습니다.')})}
+};
+
+/* ---------- views ---------- */
+function betRows(betsOf,winner,mult,me){
+  var rows=PL.map(function(p,idx){var b=betsOf(p.id);return{p:p,idx:idx,b:b,d:winner==null?null:(b?(b.pick===winner?Math.round(b.amount*mult):-b.amount):0)}});
+  if(winner!=null)rows.sort(function(a,b){return b.d-a.d||a.idx-b.idx});
+  var h='<div class="scroll"><table><thead><tr><th>이름</th><th>건 사람</th><th class="r">건 금액</th>'+(winner!=null?'<th class="r">손익</th>':'')+'</tr></thead><tbody>';
+  rows.forEach(function(r){
+    h+='<tr'+(r.p.id===me?' class="mine"':'')+'><td>'+esc(r.p.name)+'</td>';
+    if(r.b)h+='<td>'+esc(nameOf(r.b.pick))+(winner!=null&&r.b.pick===winner?'<span class="hit">적중</span>':'')+'</td><td class="r">'+won(r.b.amount)+'</td>';
+    else h+='<td class="zero">배팅 안 함</td><td class="r zero">0</td>';
+    if(winner!=null)h+='<td class="r '+cls(r.d)+'">'+sg(r.d)+'</td>';
+    h+='</tr>'});
+  return h+'</tbody></table></div>';
+}
+function roundTable(rd,me){return betRows(function(id){var b=rd.bets&&rd.bets[id];return b&&b.amount>0?b:null},rd.winner,Number(rd.mult)>=1?Number(rd.mult):2,me)}
+function calcText(){
+  var me=meId();if(!me)return'';var bal=balances()[me],a=int(betDraft.amount,0);
+  if(!(a>=1))return'금액을 입력하세요. 최대 '+won(bal)+'원까지 걸 수 있어요.';
+  if(a>bal)return'가진 돈('+won(bal)+'원)보다 많아요.';
+  return won(a)+'원 걸기 → 맞히면 +'+won(Math.round(a*ST.mult))+'원, 틀리면 −'+won(a)+'원';
+}
+function vJoin(){
+  if(MYNAME&&!loaded())return'<section class="card"><h2>'+esc(MYNAME)+' 님으로 접속 중</h2><p class="sub">이전에 하던 내용을 불러오고 있습니다.</p></section>';
+  var h='<section class="card"><h2>이름을 적고 들어오세요</h2><p class="sub">실수로 나가거나 폰이 꺼져도 같은 이름을 다시 적으면 하던 그대로 이어집니다.</p>'+
+    '<form id="joinf" class="join"><input id="nm" type="text" maxlength="10" autocomplete="off" aria-label="이름" placeholder="이름" value="'+esc(nameDraft)+'"><button class="btn primary" type="submit">들어가기</button></form>';
+  if(PL.length)h+='<div class="field"><span class="lab">참가 중 '+PL.length+' / '+CFG.n+'명</span><div class="chips">'+PL.map(function(p){return'<span class="tag">'+esc(p.name)+'</span>'}).join('')+'</div></div>';
+  return h+'</section>';
+}
+function vMe(me,bal,rk,rs){
+  var last=rs.length?deltaOf(rs[rs.length-1],me):null,act=ADMIN&&ACT===me;
+  return '<section class="me"><div class="me-top"><span class="me-name">'+(act?'대신 입력 중 · ':'')+esc(nameOf(me))+'</span><button class="link" data-act="leave">'+(act?'대신 입력 끝내기':'다른 이름으로 들어가기')+'</button></div>'+
+    '<div class="me-bal num">'+won(bal[me])+'<small>원</small></div>'+
+    '<div class="me-meta"><span>'+rk[me]+'등 / '+PL.length+'명</span>'+(last!=null?'<span class="'+cls(last)+'">직전 라운드 '+sg(last)+'</span>':'')+'</div></section>';
+}
+function vRound(me,bal,rs){
+  var ph=ST.phase,bets=curBets(),cnt=Object.keys(bets).length;
+  var h='<section class="card"><header class="rh"><h2>'+ST.round+'라운드</h2><span class="pill '+ph+'">'+{open:'배팅 중',locked:'배팅 마감',done:'결과 발표'}[ph]+'</span><span class="odds">배당 '+fm(ST.mult)+'</span></header>';
+  if(ph==='open'){
+    if(!me)h+='<p class="sub">이름을 적고 들어오면 배팅할 수 있어요.</p>';
+    else if(PL.length<2)h+='<p class="sub">다른 참가자가 들어오면 배팅할 수 있어요.</p>';
+    else if(bal[me]<1)h+='<p class="q">가진 돈이 없어 이번 라운드는 배팅할 수 없어요.</p>';
+    else{
+      var key=ST.epoch+'-'+ST.round+'-'+me;if(betKey!==key){betKey=key;var eb=bets[me];betDraft=eb?{pick:eb.pick,amount:String(eb.amount)}:{pick:null,amount:''}}
+      h+='<p class="q">누가 1등 할까요?</p><div class="names">';
+      PL.forEach(function(p){h+='<button class="nm" data-act="pick" data-i="'+p.id+'" aria-pressed="'+(betDraft.pick===p.id)+'">'+esc(p.name)+'</button>'});
+      h+='</div><div class="field"><label for="amt">걸 금액</label><div class="amt"><input id="amt" type="text" inputmode="numeric" autocomplete="off" value="'+esc(betDraft.amount)+'" placeholder="0"><span>원</span></div></div>'+
+        '<div class="chips"><button class="chip" data-act="amt" data-f="0.25">4분의 1</button><button class="chip" data-act="amt" data-f="0.5">절반</button><button class="chip" data-act="amt" data-f="1">올인</button></div>'+
+        '<p class="calc" id="calc">'+esc(calcText())+'</p>'+
+        '<button class="btn primary" data-act="bet">'+(bets[me]?'배팅 수정하기':'배팅하기')+'</button>';
+      if(bets[me])h+='<p class="sub">현재 배팅: <b>'+esc(nameOf(bets[me].pick))+'</b>에게 '+won(bets[me].amount)+'원 <button class="link" data-act="unbet">배팅 취소</button></p>';
+    }
+    if(PL.length){h+='<div class="field"><span class="lab">배팅 완료 '+cnt+' / '+PL.length+'</span><div class="chips">';
+      PL.forEach(function(p){h+='<span class="tag'+(bets[p.id]?' ok':'')+'">'+esc(p.name)+'</span>'});
+      h+='</div></div><p class="sub">누구에게 얼마를 걸었는지는 배팅 마감 후에 공개됩니다.</p>'}
+  }else if(ph==='locked'){
+    h+='<p class="q">배팅이 마감됐습니다. 결과를 기다려 주세요.</p>'+betRows(function(id){return bets[id]||null},null,ST.mult,me);
+  }else{
+    var rd=rs.filter(function(r){return r.round===ST.round})[0];
+    if(!rd)h+='<p class="sub">결과를 불러오는 중입니다.</p>';
+    else{
+      h+='<div class="win"><span>1등</span><b>'+esc(nameOf(rd.winner))+'</b></div>';
+      if(me){var d=deltaOf(rd,me);h+='<p class="mine-res '+cls(d)+'">'+esc(nameOf(me))+' 님 '+(d>0?sg(d)+'원 벌었습니다':d<0?won(-d)+'원 잃었습니다':'변동 없음')+'</p>'}
+      h+=roundTable(rd,me)+'<p class="sub">사회자가 다음 라운드를 열면 다시 배팅할 수 있습니다.</p>';
+    }
+  }
+  return h+'</section>';
+}
+function vBet(){var me=meId(),rs=rounds(),bal=balances(rs),rk=ranks(bal);return(me?vMe(me,bal,rk,rs):vJoin())+vRound(me,bal,rs)}
+function vRank(){
+  var me=meId(),rs=rounds(),bal=balances(rs),rk=ranks(bal),order=PL.slice().sort(function(a,b){return bal[b.id]-bal[a.id]||a.at-b.at});
+  var h='<section class="card"><header class="rh"><h2>현재 순위</h2><span class="tag">끝난 라운드 '+rs.length+'개</span></header>';
+  if(!PL.length)h+='<p class="sub">아직 참가자가 없습니다. 배팅 탭에서 이름을 적고 들어오면 여기에 표시됩니다.</p>';
+  else{h+='<ol class="lb">';order.forEach(function(p){var t=bal[p.id]-CFG.start;
+    h+='<li class="'+(p.id===me?'mine ':'')+(rk[p.id]===1&&rs.length?'first':'')+'"><span class="rk">'+rk[p.id]+'</span><span class="who">'+esc(p.name)+(p.id===me?' (나)':'')+'</span><span class="amount">'+won(bal[p.id])+'원<small class="'+cls(t)+'">누적 '+sg(t)+'</small></span></li>'});
+    h+='</ol>'}
+  h+='</section><section class="card"><h2>라운드별 손익</h2>';
+  if(!rs.length)h+='<p class="sub">아직 끝난 라운드가 없습니다. 사회자가 1등을 확정하면 여기에 기록됩니다.</p>';
+  else{
+    var sel=rs.filter(function(r){return r.round===histSel})[0]||rs[rs.length-1];
+    h+='<div class="chips">';rs.forEach(function(r){h+='<button class="chip" data-act="hist" data-i="'+r.round+'" aria-pressed="'+(r===sel)+'">'+r.round+'R</button>'});
+    h+='</div><p class="sub">'+sel.round+'라운드 · 1등 <b>'+esc(nameOf(sel.winner))+'</b> · 배당 '+fm(Number(sel.mult)||2)+'</p>'+roundTable(sel,me);
+  }
+  return h+'</section>';
+}
+function die(v,c){var h='<div class="die '+(c||'')+'" data-v="'+v+'">';for(var i=0;i<9;i++)h+='<i'+(PIPS[v].indexOf(i)>=0?' class="on"':'')+'></i>';return h+'</div>'}
+function vDice(){
+  var rolling=Date.now()<ROLL_UNTIL,h='<section class="card"><header class="rh"><h2>주사위</h2><div class="chips">';
+  [1,2,3].forEach(function(n){h+='<button class="chip" data-act="dn" data-i="'+n+'" aria-pressed="'+(diceCount===n)+'">'+n+'개</button>'});
+  h+='</div></header><div class="dice">';
+  if(rolling){var c=DICE?DICE.vals.length:diceCount;for(var i=0;i<c;i++)h+=die(1+rnd(6),'roll');h+='</div><p class="dsum">굴리는 중</p><p class="dby">&nbsp;</p>'}
+  else if(DICE){var s=0;DICE.vals.forEach(function(v){s+=v;h+=die(v)});h+='</div><p class="dsum">'+(DICE.vals.length>1?'합계 '+s:s+' 나왔습니다')+'</p><p class="dby">'+(PIDX[DICE.by]?esc(nameOf(DICE.by))+' 님이 굴렸습니다':'사회자가 굴렸습니다')+'</p>'}
+  else{for(var j=0;j<diceCount;j++)h+=die(6,'idle');h+='</div><p class="dsum">아직 굴리지 않았어요</p><p class="dby">굴린 결과는 모든 사람 화면에 똑같이 보입니다.</p>'}
+  return h+'<button class="btn primary" data-act="roll"'+(rolling?' disabled':'')+'>주사위 굴리기</button></section>';
+}
+function vLots(){
+  if(!DRAW)return'<section class="card"><h2>제비뽑기</h2><p class="sub">아직 열린 제비뽑기가 없습니다. 사회자가 관리자 화면에서 제비뽑기를 열면 제비가 여기에 놓입니다.</p></section>';
+  var me=meId(),lm=lotMap(),k=DRAW.members.length,done=Object.keys(lm).length,mine=null;
+  for(var s in lm)if(lm[s]===me)mine=+s;
+  var member=!!me&&DRAW.members.indexOf(me)>=0,can=member&&mine==null;
+  var msg=!me?'배팅 탭에서 이름을 적고 들어와 주세요.':!member?'이번 제비뽑기 참가자가 아니어서 구경만 할 수 있어요.':mine!=null?esc(nameOf(me))+' 님은 '+TEAM[DRAW.assign[mine]]+'팀입니다.':'제비 하나를 골라 뒤집으세요. 한 사람당 하나입니다.';
+  var h='<section class="card"><header class="rh"><h2>제비뽑기</h2><span class="tag">'+DRAW.teams+'팀으로 나누기</span><span class="pill '+(done>=k?'done':'open')+'">'+done+' / '+k+' 뽑음</span></header><p class="q">'+msg+'</p><div class="lots">';
+  for(var i=0;i<k;i++){
+    if(lm[i]!=null){var t=DRAW.assign[i];h+='<button class="lot taken'+(prevLots[i]==null&&prevLots._id===DRAW.id?' fresh':'')+'" style="--tc:'+TC[t]+'" disabled aria-label="'+esc(nameOf(lm[i]))+' '+TEAM[t]+'팀"><b>'+esc(nameOf(lm[i]))+'</b><span>'+TEAM[t]+'팀</span></button>'}
+    else h+='<button class="lot'+(can?'':' wait')+'" data-act="lot" data-i="'+i+'" aria-pressed="'+(lotSel===i)+'"'+(can?'':' disabled')+' aria-label="'+(i+1)+'번 제비">'+(i+1)+'</button>';
+  }
+  h+='</div>';
+  if(can&&lotSel!=null&&lm[lotSel]==null)h+='<div class="confirm"><span>'+(lotSel+1)+'번 제비를 뒤집을까요?</span><button class="btn go small" data-act="draw">뒤집기</button></div>';
+  h+='<div class="teams">';
+  for(var tm=0;tm<DRAW.teams;tm++){var ns=[],size=0;for(var q=0;q<k;q++)if(DRAW.assign[q]===tm){size++;if(lm[q]!=null)ns.push(esc(nameOf(lm[q])))}
+    h+='<div class="team" style="--tc:'+TC[tm]+'"><b>'+TEAM[tm]+'팀</b><span>'+(ns.length?ns.join(', '):'<span class="zero">아직 없음</span>')+'</span><i>'+ns.length+' / '+size+'명</i></div>'}
+  return h+'</div></section>';
+}
+function vAdmin(){
+  if(!ADMIN)return'<section class="card"><h2>관리자 로그인</h2><p class="sub">사회자만 들어갈 수 있습니다. 비밀번호를 입력하세요.</p><form id="pwf" class="field"><label for="pw">비밀번호</label><input id="pw" type="password" inputmode="numeric" autocomplete="off" value="'+esc(pwDraft)+'">'+(pwErr?'<p class="err">비밀번호가 맞지 않습니다.</p>':'')+'<button class="btn primary" type="submit">들어가기</button></form></section>';
+  var bets=curBets(),ph=ST.phase,h='';
+  /* round control */
+  h+='<section class="card"><header class="rh"><h2>'+ST.round+'라운드 진행</h2><span class="pill '+ph+'">'+{open:'배팅 중',locked:'배팅 마감',done:'결과 발표'}[ph]+'</span></header>';
+  if(ph!=='done')h+='<div class="field"><span class="lab">이번 라운드 배당</span><div class="step"><button class="btn small" data-act="mult" data-d="-0.5" aria-label="배당 내리기">−</button><b>'+fm(ST.mult)+'</b><button class="btn small" data-act="mult" data-d="0.5" aria-label="배당 올리기">+</button><span class="sub">1,000원 걸어 맞히면 +'+won(1000*ST.mult)+'원</span></div></div>';
+  if(ph==='open'){
+    var miss=PL.filter(function(p){return!bets[p.id]}).map(function(p){return esc(p.name)});
+    h+='<p class="sub">배팅 완료 '+Object.keys(bets).length+' / '+PL.length+(miss.length?' · 아직: '+miss.join(', '):'')+'</p><button class="btn primary" data-act="close"'+(PL.length<2?' disabled':'')+'>배팅 마감하기</button>';
+  }
+  var picking=ph==='locked'||(ph==='done'&&fixing);
+  if(picking){
+    h+='<p class="q">'+(fixing?'1등을 다시 골라 주세요.':'누가 1등인가요?')+'</p><div class="names">';
+    PL.forEach(function(p){h+='<button class="nm" data-act="win" data-i="'+p.id+'" aria-pressed="'+(winDraft===p.id)+'">'+esc(p.name)+'</button>'});
+    h+='</div><div class="row"><button class="btn go" data-act="settle"'+(winDraft&&PIDX[winDraft]?'':' disabled')+'>'+(winDraft&&PIDX[winDraft]?esc(nameOf(winDraft))+' 1등으로 확정':'1등을 골라 주세요')+'</button>'+
+      (fixing?'<button class="btn" data-act="fix">정정 취소</button>':'<button class="btn" data-act="reopen">배팅 다시 열기</button>')+'</div>';
+  }
+  if(ph==='done'&&!fixing){
+    var rd=rounds().filter(function(r){return r.round===ST.round})[0];
+    h+='<p class="q">1등: '+(rd?esc(nameOf(rd.winner)):'')+' · 손익은 배팅·순위 탭에 공개됐습니다.</p><div class="row"><button class="btn go" data-act="next">'+(ST.round+1)+'라운드 시작</button><button class="btn" data-act="fix">1등 정정</button></div>';
+  }
+  h+='</section>';
+  /* players */
+  h+='<section class="card"><header class="rh"><h2>참가자</h2><span class="tag">'+PL.length+' / '+CFG.n+'명</span></header><p class="sub">참가자는 배팅 탭에서 이름을 적고 직접 들어옵니다. 미리 넣어 두거나 대신 넣어 줄 수도 있습니다.</p>';
+  if(PL.length){h+='<ul class="plist">';PL.forEach(function(p){h+='<li><span>'+esc(p.name)+'</span><button class="btn small'+(isArmed('rm'+p.id)?' danger':'')+'" data-act="rm" data-i="'+p.id+'">'+(isArmed('rm'+p.id)?'한 번 더 누르면 삭제':'내보내기')+'</button></li>'});h+='</ul>'}
+  h+='<form id="addf" class="join"><input id="addnm" type="text" maxlength="10" autocomplete="off" aria-label="추가할 이름" placeholder="추가할 이름" value="'+esc(addDraft)+'"><button class="btn" type="submit">추가</button></form>'+
+    '<div class="field"><label for="act">대신 입력할 사람</label><select id="act"><option value="">대신 입력 안 함</option>';
+  PL.forEach(function(p){h+='<option value="'+p.id+'"'+(ACT===p.id?' selected':'')+'>'+esc(p.name)+'</option>'});
+  h+='</select><p class="sub">고르면 배팅·제비 탭에서 그 사람 대신 입력할 수 있습니다.</p></div></section>';
+  /* lots */
+  var mem=PL.filter(function(p){return!drawEx[p.id]}).length;
+  h+='<section class="card"><h2>제비뽑기 열기</h2><p class="sub">뽑을 사람만 켜 두세요. 사회자처럼 빠지는 사람은 눌러서 끕니다. 제비 '+mem+'개를 '+Math.min(CFG.teams,Math.max(mem,1))+'팀으로 나눕니다.</p>';
+  if(PL.length){h+='<div class="names">';PL.forEach(function(p){h+='<button class="nm" data-act="ex" data-i="'+p.id+'" aria-pressed="'+(!drawEx[p.id])+'">'+esc(p.name)+'</button>'});h+='</div>'}
+  h+='<div class="row"><button class="btn primary" data-act="startdraw">'+(isArmed('startdraw')?'한 번 더 누르면 새로 엽니다':DRAW?'다시 섞어 열기':'제비뽑기 열기')+'</button>'+
+    (DRAW?'<button class="btn" data-act="enddraw">'+(isArmed('enddraw')?'한 번 더 누르면 닫습니다':'제비뽑기 닫기')+'</button>':'')+'</div></section>';
+  /* settings */
+  var src=JSON.stringify(CFG);
+  if(!cfgDraft||(!cfgDirty&&cfgSrc!==src)){cfgSrc=src;cfgDraft={n:String(CFG.n),teams:String(CFG.teams),start:String(CFG.start),mult:String(CFG.mult)}}
+  h+='<section class="card"><h2>게임 설정</h2><div class="grid2">'+
+    '<div class="field"><label for="cf-n">총 인원(정원)</label><input id="cf-n" type="text" inputmode="numeric" value="'+esc(cfgDraft.n)+'"></div>'+
+    '<div class="field"><label for="cf-teams">팀 수</label><input id="cf-teams" type="text" inputmode="numeric" value="'+esc(cfgDraft.teams)+'"></div>'+
+    '<div class="field"><label for="cf-start">시작 금액(원)</label><input id="cf-start" type="text" inputmode="numeric" value="'+esc(cfgDraft.start)+'"></div>'+
+    '<div class="field"><label for="cf-mult">기본 배당(배)</label><input id="cf-mult" type="text" inputmode="decimal" value="'+esc(cfgDraft.mult)+'"></div></div>'+
+    '<p class="sub">총 인원만큼만 이름을 적고 들어올 수 있습니다. 시작 금액을 게임 도중에 바꾸면 모든 사람 잔액에 그만큼 반영됩니다. 배당은 라운드마다 위에서 따로 바꿀 수 있습니다.</p><button class="btn primary" data-act="savecfg">설정 저장</button></section>';
+  /* reset */
+  h+='<section class="card"><h2>초기화</h2><p class="sub">금액 초기화는 모든 사람을 시작 금액으로 되돌리고 1라운드부터 다시 시작합니다. 참가자는 그대로 남습니다. 되돌릴 수 없습니다.</p><div class="row">'+
+    '<button class="btn danger" data-act="reset">'+(isArmed('reset')?'한 번 더 누르면 초기화':'금액 초기화')+'</button>'+
+    '<button class="btn" data-act="clearall">'+(isArmed('clearall')?'한 번 더 누르면 삭제':'참가자 전체 삭제')+'</button></div>'+
+    '<button class="btn" data-act="lock">관리자 화면 잠그기</button></section>';
+  return h;
+}
+
+/* ---------- render ---------- */
+var VIEWS={bet:vBet,rank:vRank,dice:vDice,lots:vLots,admin:vAdmin}, queued=false;
+function R(){if(queued)return;queued=true;setTimeout(function(){queued=false;if(composing){pending=true;return}render()},16)}
+function render(){
+  derive();
+  var t=tab(),ae=document.activeElement,fid=ae&&ae.id&&main.contains(ae)?ae.id:null,ss=null,se=null;
+  if(fid){try{ss=ae.selectionStart;se=ae.selectionEnd}catch(e){}}
+  document.querySelectorAll('.tabs a').forEach(function(a){if(a.dataset.tab===t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  connEl.textContent={wait:'연결 중',live:'실시간',local:'이 기기 전용',lost:'연결 끊김',denied:'접근 막힘'}[CONN];
+  connEl.className='conn'+(CONN==='live'?' live':CONN==='wait'?'':' warn');
+  var n='';
+  if(CONN==='local')n+='<p class="note">실시간 공유 데이터베이스가 연결되지 않아 지금은 이 기기에서만 저장됩니다.</p>';
+  if(CONN==='lost')n+='<p class="note">인터넷 연결이 끊겼습니다. 연결되면 자동으로 이어집니다.</p>';
+  if(CONN==='denied')n+='<p class="note">데이터베이스 규칙이 읽기를 막고 있습니다. 주최자에게 알려 주세요.</p>';
+  notes.innerHTML=n;
+  main.innerHTML=VIEWS[t]();
+  var lm=lotMap();prevLots=lm;prevLots._id=DRAW?DRAW.id:null;
+  if(fid){var el=document.getElementById(fid);if(el){el.focus({preventScroll:true});try{if(ss!=null)el.setSelectionRange(ss,se)}catch(e){}}}
+}
+function startRoll(){
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){R();return}
+  ROLL_UNTIL=Date.now()+900;
+  var t=setInterval(function(){var end=Date.now()>=ROLL_UNTIL;if(end){clearInterval(t);ROLL_UNTIL=0}if(tab()==='dice'&&!composing)render()},110);
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-act]');if(!b||b.disabled)return;var f=ACTIONS[b.dataset.act];if(f)f(b.dataset.i!=null?b.dataset.i:null,b)});
+document.addEventListener('submit',function(e){
+  e.preventDefault();var id=e.target.id;
+  if(id==='pwf'){if(pwDraft===PASS){ADMIN=true;pwErr=false;pwDraft=''}else pwErr=true;R()}
+  else if(id==='joinf'){var a=document.getElementById('nm');addPlayer(a?a.value:nameDraft,true)}
+  else if(id==='addf'){var b=document.getElementById('addnm');addPlayer(b?b.value:addDraft,false)}
+});
+document.addEventListener('compositionstart',function(){composing=true});
+document.addEventListener('compositionend',function(){composing=false;if(pending){pending=false;R()}});
+document.addEventListener('input',function(e){
+  var t=e.target,id=t.id;if(!id)return;
+  if(id==='amt'){var v=t.value.replace(/[^\d]/g,'').slice(0,10);if(v!==t.value)t.value=v;betDraft.amount=v;var c=document.getElementById('calc');if(c)c.textContent=calcText()}
+  else if(id==='pw'){pwDraft=t.value}
+  else if(id==='nm'){nameDraft=t.value}
+  else if(id==='addnm'){addDraft=t.value}
+  else if(id.indexOf('cf-')===0&&cfgDraft){cfgDraft[id.slice(3)]=t.value;cfgDirty=true}
+});
+document.addEventListener('change',function(e){var t=e.target;if(t.id==='act'){ACT=t.value||null;betKey='';lotSel=null;R()}});
+window.addEventListener('hashchange',function(){lotSel=null;render();window.scrollTo(0,0)});
+
+/* ---------- boot ---------- */
+function apply(t){
+  var g=t.game||{};raw.cfg=g.config||null;raw.st=g.state||null;raw.dice=g.dice||null;raw.draw=g.draw||null;
+  raw.players=t.players||{};raw.bets=t.bets||{};raw.rounds=t.rounds||{};raw.lots=t.lots||{};
+  var n=raw.dice?raw.dice.n:0;if(DICE_SEEN===undefined)DICE_SEEN=n;else if(n&&n!==DICE_SEEN){DICE_SEEN=n;startRoll()}
+  LOADED=true;R();
+}
+(function start(){
+  var nm='';try{nm=localStorage.getItem('betboard-name')||''}catch(e){}
+  MYNAME=cleanName(nm);nameDraft=MYNAME;
+  derive();render();
+  if(DB_URL&&window.firebase){try{S=fbStore(DB_URL)}catch(e){S=null}}
+  if(!S){S=memStore();CONN='local'}
+  S.listen(apply);
+})();
+})();
+</script>
+</body>
+</html>
