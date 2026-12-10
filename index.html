@@ -37,8 +37,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .conn.live{background:var(--tint);color:var(--tint-ink)}
 .conn.warn{background:var(--ink);color:var(--bg)}
 .tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.tabs div{max-width:620px;margin:0 auto;padding:0 8px;display:grid;grid-template-columns:repeat(5,1fr)}
-.tabs a{text-align:center;padding:12px 0 10px;font-weight:700;font-size:15px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent}
+.tabs div{max-width:620px;margin:0 auto;padding:0 4px;display:grid;grid-template-columns:repeat(6,1fr)}
+.tabs a{text-align:center;padding:12px 0 10px;font-weight:700;font-size:14px;white-space:nowrap;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent}
 .tabs a[aria-current="page"]{color:var(--ink);border-color:var(--brand)}
 .note{margin:12px 0 0;padding:11px 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:500}
 </style>
@@ -54,6 +54,7 @@ button:disabled{cursor:not-allowed;opacity:.45}
   <a href="#rank" data-tab="rank">순위</a>
   <a href="#dice" data-tab="dice">주사위</a>
   <a href="#lots" data-tab="lots">제비</a>
+  <a href="#clock" data-tab="clock">시계</a>
   <a href="#admin" data-tab="admin">관리자</a>
 </div></nav>
 
@@ -157,6 +158,19 @@ tr:last-child td{border-bottom:0}
 .team b{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--tc);color:#fff;white-space:nowrap}
 .team span{flex:1;font-weight:600;overflow-wrap:anywhere}
 .team i{font-style:normal;color:var(--muted);font-size:13px;white-space:nowrap}
+.clockbox{display:flex;flex-direction:column;gap:12px;padding:8px 0}
+.clk{font-size:clamp(56px,19vw,104px);font-weight:800;line-height:1.1;letter-spacing:-.02em;text-align:center;font-variant-numeric:tabular-nums}
+.clk.small{font-size:44px}
+.clockbox.over .clk{color:var(--up);animation:blink .6s steps(2) infinite}
+@keyframes blink{50%{opacity:.3}}
+.bar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--brand)}
+.clockbox.over .bar i{background:var(--up)}
+.tmset{display:flex;align-items:flex-end;gap:8px}
+.tmset .field{flex:1}
+.trow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:14px;background:var(--bg)}
+.trow b{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--tc);color:#fff;white-space:nowrap}
+.trow span{flex:1;min-width:90px;font-weight:600;overflow-wrap:anywhere}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .step{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .step b{font-size:24px;font-weight:800;min-width:58px;text-align:center}
@@ -218,13 +232,15 @@ function fbStore(url){
     claim:function(p,ok,d){return root.child(p).transaction(function(cur){return ok(cur)?d:undefined}).then(function(r){if(!r.committed)throw{code:'taken'}})},
     listen:function(f){
       root.on('value',function(sn){f(sn.val()||{})},function(){CONN='denied';R()});
+      firebase.database().ref('.info/serverTimeOffset').on('value',function(sn){OFFSET=Number(sn.val())||0});
       firebase.database().ref('.info/connected').on('value',function(sn){var on=!!sn.val();if(CONN==='denied')return;CONN=on?'live':(LOADED?'lost':'wait');R()});
     }};
 }
 
 /* ---------- state ---------- */
 var S=null, CONN='wait', LOADED=false;
-var raw={cfg:null,st:null,dice:null,draw:null,players:{},bets:{},rounds:{},lots:{}};
+var raw={cfg:null,st:null,dice:null,draw:null,clock:null,players:{},bets:{},rounds:{},lots:{},adj:{}};
+var OFFSET=0, CLOCK, RANG=null, adjDraft='', tmDraft={m:'',s:''};
 var CFG, ST, DRAW, DICE, PL=[], PIDX={};
 var MYNAME='', nameDraft='', addDraft='';
 var ADMIN=false, ACT=null, histSel=null, diceCount=2, pwDraft='', pwErr=false;
@@ -247,18 +263,25 @@ function derive(){
   if(w&&Array.isArray(w.members)&&Array.isArray(w.assign)&&w.assign.length===w.members.length&&w.members.length>=2){
     DRAW={id:w.id,members:w.members.map(String),assign:w.assign.map(function(x){return clamp(int(x,0),0,9)}),teams:clamp(int(w.teams,2),1,10)};
   }
+  var k=raw.clock||{};CLOCK={mode:k.mode==='tm'?'tm':'sw',run:!!k.run,t0:Number(k.t0)||0,acc:Math.max(0,Number(k.acc)||0),dur:clamp(int(k.dur,60000),1000,35999000)};
   var c=raw.dice;DICE=(c&&Array.isArray(c.vals)&&c.vals.length)?{vals:c.vals.slice(0,3).map(function(v){return clamp(int(v,1),1,6)}),by:String(c.by||''),n:c.n}:null;
 }
 function nameOf(id){return PIDX[id]?PIDX[id].name:'(나간 사람)'}
 function rounds(){var a=[];for(var k in raw.rounds){var r=raw.rounds[k];if(r&&r.epoch===ST.epoch&&Number.isInteger(r.round)&&typeof r.winner==='string')a.push(r)}return a.sort(function(x,y){return x.round-y.round})}
 function bonusOf(r){var n=Number(r.bonus);return n>0?n:0}
 function deltaOf(r,id){var b=r.bets&&r.bets[id],d=0;if(b&&b.amount>0){var mm=Number(r.mult)>=1?Number(r.mult):2;d=b.pick===r.winner?Math.round(b.amount*mm):-b.amount}return d+(id===r.winner?bonusOf(r):0)}
-function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});return bal}
+function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});adjList().forEach(function(a){for(var id in a.amounts)if(bal[id]!=null)bal[id]+=Number(a.amounts[id])||0});return bal}
+function adjList(){var a=[];for(var k in raw.adj){var x=raw.adj[k];if(x&&x.epoch===ST.epoch&&x.amounts&&typeof x.amounts==='object')a.push({id:k,team:int(x.team,0),sign:x.sign<0?-1:1,amount:Number(x.amount)||0,amounts:x.amounts,at:Number(x.at)||0})}return a.sort(function(p,q){return q.at-p.at})}
+function teamsNow(){var out=[];if(!DRAW)return out;var lm=lotMap();for(var t=0;t<DRAW.teams;t++){var m=[];for(var i in lm)if(DRAW.assign[i]===t&&PIDX[lm[i]])m.push(lm[i]);out.push({t:t,members:m})}return out}
+function now(){return Date.now()+OFFSET}
+function elapsed(){return CLOCK.acc+(CLOCK.run?Math.max(0,now()-CLOCK.t0):0)}
+function fmtClock(ms,up){var t=up?Math.ceil(ms/100):Math.floor(ms/100),m=Math.floor(t/600),sec=Math.floor(t/10)%60;return(m<10?'0':'')+m+':'+(sec<10?'0':'')+sec+'.'+(t%10)}
+function clockDoc(o){return{mode:o.mode,run:!!o.run,t0:o.t0||0,acc:o.acc||0,dur:o.dur}}
 function ranks(bal){var o={};PL.forEach(function(p){o[p.id]=1+PL.filter(function(x){return bal[x.id]>bal[p.id]}).length});return o}
 function curBets(){var o={};for(var k in raw.bets){var b=raw.bets[k];if(b&&PIDX[k]&&b.epoch===ST.epoch&&b.round===ST.round&&PIDX[b.pick]&&Number.isInteger(b.amount)&&b.amount>0)o[k]=b}return o}
 function meId(){if(ADMIN&&ACT&&PIDX[ACT])return ACT;if(!MYNAME)return null;var id=pid(MYNAME);return PIDX[id]?id:null}
 function lotMap(){var o={};if(!DRAW)return o;for(var k in raw.lots){var l=raw.lots[k],i=int(k.slice(1),-1);if(l&&l.draw===DRAW.id&&i>=0&&i<DRAW.members.length&&typeof l.player==='string')o[i]=l.player}return o}
-function tab(){var h=location.hash.slice(1);return['bet','rank','dice','lots','admin'].indexOf(h)>=0?h:'bet'}
+function tab(){var h=location.hash.slice(1);return['bet','rank','dice','lots','clock','admin'].indexOf(h)>=0?h:'bet'}
 function setMyName(n){MYNAME=n;try{if(n)localStorage.setItem('betboard-name',n);else localStorage.removeItem('betboard-name')}catch(e){}}
 
 /* ---------- writes ---------- */
@@ -270,6 +293,26 @@ function W(fn){
 function stDoc(o){return{epoch:o.epoch,round:o.round,phase:o.phase,mult:o.mult}}
 function armed(key){if(ARM.key===key&&Date.now()<ARM.until){ARM.key='';return true}ARM={key:key,until:Date.now()+4000};setTimeout(R,4100);R();return false}
 function isArmed(key){return ARM.key===key&&Date.now()<ARM.until}
+function adjust(t,sign){
+  var a=int(adjDraft,0);if(!(a>=1)){toast('금액을 먼저 입력해 주세요.');return}
+  var tm=teamsNow()[t];if(!tm||!tm.members.length){toast('아직 이 팀에 사람이 없어요.');return}
+  var bal=balances(),am={};tm.members.forEach(function(id){am[id]=sign>0?a:-Math.min(a,Math.max(0,bal[id]))});
+  W(function(){return S.set('adj/a'+Date.now(),{epoch:ST.epoch,team:t,sign:sign,amount:a,amounts:am,at:Date.now()})})
+   .then(function(ok){if(ok)toast(TEAM[t]+'팀 '+tm.members.length+'명'+(sign>0?'에게 1인당 '+won(a)+'원을 줬습니다.':'에게서 1인당 '+won(a)+'원을 뺏었습니다.'))});
+}
+function ring(){
+  try{if(navigator.vibrate)navigator.vibrate([250,120,250,120,500])}catch(e){}
+  try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;var ac=new AC();[0,.35,.7].forEach(function(d){var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.25,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d+.25);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.26)})}catch(e){}
+}
+function tick(){
+  var el=document.getElementById('clk');if(!el||!CLOCK)return;
+  var e=elapsed(),tm=CLOCK.mode==='tm',rem=Math.max(0,CLOCK.dur-e),over=tm&&rem<=0;
+  el.textContent=tm?fmtClock(rem,true):fmtClock(e,false);
+  var box=el.parentNode;if(box&&box.classList)box.classList.toggle('over',over);
+  var bar=document.getElementById('clkbar');if(bar)bar.style.width=(tm?100*rem/CLOCK.dur:0)+'%';
+  var st=document.getElementById('clkst');if(st)st.textContent=over?'시간 종료':CLOCK.run?'진행 중':e>0?'멈춤':'대기';
+  if(RANG===null)RANG=over;else if(over&&!RANG){RANG=true;ring();R()}else if(!over)RANG=false;
+}
 function addPlayer(rawName,asMe){
   var name=cleanName(rawName);
   if(!name){toast('이름을 적어 주세요.');return}
@@ -338,10 +381,19 @@ var ACTIONS={
     var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult,bonus:Math.min(bonus,1000000000)};
     W(function(){return S.set('game/config',doc).then(function(){if(ST.phase==='open')return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'open',mult:mult}))})})
      .then(function(ok){if(ok){cfgDirty=false;cfgDraft=null;toast('설정을 저장했습니다.');R()}})},
+  give:function(i){adjust(+i,1)},
+  take:function(i){adjust(+i,-1)},
+  unadj:function(i){if(!armed('un'+i))return;W(function(){return S.del('adj/'+i)}).then(function(ok){if(ok)toast('지급·차감을 취소했습니다.')})},
+  cmode:function(i){if(!ADMIN)return;W(function(){return S.set('game/clock',clockDoc({mode:i==='tm'?'tm':'sw',run:false,acc:0,dur:CLOCK.dur}))})},
+  cstart:function(){if(!ADMIN)return;var e=elapsed(),fresh=CLOCK.mode==='tm'&&e>=CLOCK.dur;if(CLOCK.run&&!fresh)return;W(function(){return S.set('game/clock',clockDoc({mode:CLOCK.mode,run:true,t0:now(),acc:fresh?0:CLOCK.acc,dur:CLOCK.dur}))})},
+  cstop:function(){if(!ADMIN||!CLOCK.run)return;var e=elapsed();if(CLOCK.mode==='tm')e=Math.min(e,CLOCK.dur);W(function(){return S.set('game/clock',clockDoc({mode:CLOCK.mode,run:false,acc:e,dur:CLOCK.dur}))})},
+  creset:function(){if(!ADMIN)return;W(function(){return S.set('game/clock',clockDoc({mode:CLOCK.mode,run:false,acc:0,dur:CLOCK.dur}))})},
+  cdur:function(i){if(!ADMIN)return;var ms=clamp(int(i,60000),1000,35999000);W(function(){return S.set('game/clock',clockDoc({mode:'tm',run:false,acc:0,dur:ms}))})},
+  cset:function(){if(!ADMIN)return;var ms=(int(tmDraft.m,0)*60+int(tmDraft.s,0))*1000;if(!(ms>=1000)){toast('분이나 초를 입력해 주세요.');return}ms=Math.min(ms,35999000);W(function(){return S.set('game/clock',clockDoc({mode:'tm',run:false,acc:0,dur:ms}))}).then(function(ok){if(ok){tmDraft={m:'',s:''};R()}})},
   rm:function(i){if(!armed('rm'+i))return;if(ACT===i)ACT=null;W(function(){return S.del('players/'+i)})},
   reset:function(){if(!armed('reset'))return;
     var rs=rounds(),ep=ST.epoch;
-    W(function(){return S.set('game/state',stDoc({epoch:ep+1,round:1,phase:'open',mult:CFG.mult})).then(function(){
+    W(function(){return S.set('game/state',stDoc({epoch:ep+1,round:1,phase:'open',mult:CFG.mult})).then(function(){return S.del('adj')}).then(function(){
       return rs.reduce(function(p,r){return p.then(function(){return S.del('rounds/e'+ep+'r'+r.round).catch(function(){})})},Promise.resolve())})})
      .then(function(ok){if(ok){histSel=null;winDraft=null;fixing=false;toast('모두 '+won(CFG.start)+'원, 1라운드로 초기화했습니다.')}})},
   clearall:function(){if(!armed('clearall'))return;var ids=PL.map(function(p){return p.id});ACT=null;
@@ -429,7 +481,9 @@ function vRank(){
     h+='<div class="chips">';rs.forEach(function(r){h+='<button class="chip" data-act="hist" data-i="'+r.round+'" aria-pressed="'+(r===sel)+'">'+r.round+'R</button>'});
     h+='</div><p class="sub">'+sel.round+'라운드 · 1등 <b>'+esc(nameOf(sel.winner))+'</b> · 배당 '+fm(Number(sel.mult)||2)+(bonusOf(sel)?' · 1등 상금 '+won(bonusOf(sel))+'원':'')+'</p>'+roundTable(sel,me);
   }
-  return h+'</section>';
+  h+='</section>';
+  var al=adjList();if(al.length){h+='<section class="card"><h2>팀 지급·차감 내역</h2>';al.forEach(function(a){h+='<div class="trow">'+adjLabel(a)+'</div>'});h+='</section>'}
+  return h;
 }
 function die(v,c){var h='<div class="die '+(c||'')+'" data-v="'+v+'">';for(var i=0;i<9;i++)h+='<i'+(PIPS[v].indexOf(i)>=0?' class="on"':'')+'></i>';return h+'</div>'}
 function vDice(){
@@ -459,6 +513,38 @@ function vLots(){
     h+='<div class="team" style="--tc:'+TC[tm]+'"><b>'+TEAM[tm]+'팀</b><span>'+(ns.length?ns.join(', '):'<span class="zero">아직 없음</span>')+'</span><i>'+ns.length+' / '+size+'명</i></div>'}
   return h+'</div></section>';
 }
+function adjLabel(a){var ids=Object.keys(a.amounts).filter(function(id){return PIDX[id]});return'<b style="--tc:'+TC[a.team]+'">'+TEAM[a.team]+'팀</b><span class="'+(a.sign>0?'up':'down')+'">1인당 '+(a.sign>0?'+':'−')+won(a.amount)+'원'+(a.sign<0&&ids.some(function(id){return -Number(a.amounts[id])<a.amount})?' (가진 만큼만)':'')+' <span class="zero">· '+ids.map(function(id){return esc(nameOf(id))}).join(', ')+'</span></span>'}
+function clockBox(small){
+  var tm=CLOCK.mode==='tm',e=elapsed(),rem=Math.max(0,CLOCK.dur-e);
+  return'<div class="clockbox'+(tm&&rem<=0?' over':'')+'"><div class="clk'+(small?' small':'')+' num" id="clk">'+(tm?fmtClock(rem,true):fmtClock(e,false))+'</div>'+(tm?'<div class="bar"><i id="clkbar" style="width:'+(100*rem/CLOCK.dur)+'%"></i></div>':'')+'</div>';
+}
+function clockHead(title){var e=elapsed(),over=CLOCK.mode==='tm'&&e>=CLOCK.dur;return'<header class="rh"><h2>'+title+'</h2><span class="pill '+(CLOCK.run&&!over?'open':'done')+'" id="clkst">'+(over?'시간 종료':CLOCK.run?'진행 중':e>0?'멈춤':'대기')+'</span></header>'}
+function vClockCtl(withReadout){
+  var tm=CLOCK.mode==='tm',h='<section class="card">'+(withReadout?clockHead('초시계·타이머')+clockBox(true):'<h2>조작</h2>');
+  h+='<div class="chips"><button class="chip" data-act="cmode" data-i="sw" aria-pressed="'+(!tm)+'">초시계</button><button class="chip" data-act="cmode" data-i="tm" aria-pressed="'+tm+'">타이머</button></div>';
+  var over=tm&&elapsed()>=CLOCK.dur;
+  h+='<div class="row">'+(CLOCK.run&&!over?'<button class="btn primary" data-act="cstop">멈춤</button>':'<button class="btn go" data-act="cstart">'+(over?'다시 시작':'시작')+'</button>')+'<button class="btn" data-act="creset">초기화</button></div>';
+  if(tm){
+    h+='<div class="field"><span class="lab">타이머 시간</span><div class="chips">';
+    [[10000,'10초'],[30000,'30초'],[60000,'1분'],[180000,'3분'],[300000,'5분']].forEach(function(p){h+='<button class="chip" data-act="cdur" data-i="'+p[0]+'" aria-pressed="'+(CLOCK.dur===p[0])+'">'+p[1]+'</button>'});
+    h+='</div></div><div class="tmset"><div class="field"><label for="tm-min">분</label><input id="tm-min" type="text" inputmode="numeric" value="'+esc(tmDraft.m)+'" placeholder="0"></div><div class="field"><label for="tm-sec">초</label><input id="tm-sec" type="text" inputmode="numeric" value="'+esc(tmDraft.s)+'" placeholder="0"></div><button class="btn" data-act="cset">맞추기</button></div>';
+  }
+  return h+'<p class="sub">시작하면 모든 사람의 시계 탭에서 같이 움직입니다.'+(tm?' 시간이 끝나면 화면이 깜빡이고 소리와 진동으로 알립니다(폰 설정에 따라 소리가 안 날 수 있어요).':'')+'</p></section>';
+}
+function vClock(){
+  return'<section class="card">'+clockHead(CLOCK.mode==='tm'?'타이머':'초시계')+clockBox(false)+(ADMIN?'':'<p class="sub">사회자가 시작하면 모든 사람 화면에서 함께 움직입니다.</p>')+'</section>'+(ADMIN?vClockCtl(false):'');
+}
+function vTeamAdj(){
+  var ts=teamsNow().filter(function(x){return x.members.length}),al=adjList(),h='<section class="card"><h2>팀별 돈 주기·뺏기</h2>';
+  if(!ts.length)h+='<p class="sub">제비뽑기로 팀이 정해지면 여기서 팀별로 돈을 주거나 뺏을 수 있습니다.</p>';
+  else{
+    h+='<div class="field"><label for="adj-amt">금액(팀원 1인당, 원)</label><input id="adj-amt" type="text" inputmode="numeric" autocomplete="off" value="'+esc(adjDraft)+'" placeholder="예: 5000"></div>';
+    ts.forEach(function(x){h+='<div class="trow" style="--tc:'+TC[x.t]+'"><b>'+TEAM[x.t]+'팀</b><span>'+x.members.map(function(id){return esc(nameOf(id))}).join(', ')+'</span><button class="btn small go" data-act="give" data-i="'+x.t+'">주기</button><button class="btn small danger" data-act="take" data-i="'+x.t+'">뺏기</button></div>'});
+    h+='<p class="sub">적은 금액을 그 팀 모든 사람에게 각각 주거나 뺏습니다. 가진 돈보다 많이 뺏으면 0원까지만 줄어듭니다.</p>';
+  }
+  if(al.length){h+='<div class="field"><span class="lab">내역</span>';al.slice(0,8).forEach(function(a){h+='<div class="trow">'+adjLabel(a)+'<button class="btn small" data-act="unadj" data-i="'+a.id+'">'+(isArmed('un'+a.id)?'한 번 더':'취소')+'</button></div>'});h+='</div>'}
+  return h+'</section>';
+}
 function vAdmin(){
   if(!ADMIN)return'<section class="card"><h2>관리자 로그인</h2><p class="sub">사회자만 들어갈 수 있습니다. 비밀번호를 입력하세요.</p><form id="pwf" class="field"><label for="pw">비밀번호</label><input id="pw" type="password" inputmode="numeric" autocomplete="off" value="'+esc(pwDraft)+'">'+(pwErr?'<p class="err">비밀번호가 맞지 않습니다.</p>':'')+'<button class="btn primary" type="submit">들어가기</button></form></section>';
   var bets=curBets(),ph=ST.phase,h='';
@@ -482,6 +568,7 @@ function vAdmin(){
     h+='<p class="q">1등: '+(rd?esc(nameOf(rd.winner)):'')+' · 손익은 배팅·순위 탭에 공개됐습니다.</p><div class="row"><button class="btn go" data-act="next">'+(ST.round+1)+'라운드 시작</button><button class="btn" data-act="fix">1등 정정</button></div>';
   }
   h+='</section>';
+  h+=vTeamAdj()+vClockCtl(true);
   /* players */
   h+='<section class="card"><header class="rh"><h2>참가자</h2><span class="tag">'+PL.length+' / '+CFG.n+'명</span></header><p class="sub">참가자는 배팅 탭에서 이름을 적고 직접 들어옵니다. 미리 넣어 두거나 대신 넣어 줄 수도 있습니다.</p>';
   if(PL.length){h+='<ul class="plist">';PL.forEach(function(p){h+='<li><span>'+esc(p.name)+'</span><button class="btn small'+(isArmed('rm'+p.id)?' danger':'')+'" data-act="rm" data-i="'+p.id+'">'+(isArmed('rm'+p.id)?'한 번 더 누르면 삭제':'내보내기')+'</button></li>'});h+='</ul>'}
@@ -514,7 +601,7 @@ function vAdmin(){
 }
 
 /* ---------- render ---------- */
-var VIEWS={bet:vBet,rank:vRank,dice:vDice,lots:vLots,admin:vAdmin}, queued=false;
+var VIEWS={bet:vBet,rank:vRank,dice:vDice,lots:vLots,clock:vClock,admin:vAdmin}, queued=false;
 function R(){if(queued)return;queued=true;setTimeout(function(){queued=false;if(composing){pending=true;return}render()},16)}
 function render(){
   derive();
@@ -554,6 +641,9 @@ document.addEventListener('input',function(e){
   else if(id==='pw'){pwDraft=t.value}
   else if(id==='nm'){nameDraft=t.value}
   else if(id==='addnm'){addDraft=t.value}
+  else if(id==='adj-amt'){var a=t.value.replace(/[^\d]/g,'').slice(0,10);if(a!==t.value)t.value=a;adjDraft=a}
+  else if(id==='tm-min'){tmDraft.m=t.value.replace(/[^\d]/g,'').slice(0,3);if(t.value!==tmDraft.m)t.value=tmDraft.m}
+  else if(id==='tm-sec'){tmDraft.s=t.value.replace(/[^\d]/g,'').slice(0,4);if(t.value!==tmDraft.s)t.value=tmDraft.s}
   else if(id.indexOf('cf-')===0&&cfgDraft){cfgDraft[id.slice(3)]=t.value;cfgDirty=true}
 });
 document.addEventListener('change',function(e){var t=e.target;if(t.id==='act'){ACT=t.value||null;betKey='';lotSel=null;R()}});
@@ -561,7 +651,7 @@ window.addEventListener('hashchange',function(){lotSel=null;render();window.scro
 
 /* ---------- boot ---------- */
 function apply(t){
-  var g=t.game||{};raw.cfg=g.config||null;raw.st=g.state||null;raw.dice=g.dice||null;raw.draw=g.draw||null;
+  var g=t.game||{};raw.cfg=g.config||null;raw.st=g.state||null;raw.dice=g.dice||null;raw.draw=g.draw||null;raw.clock=g.clock||null;raw.adj=t.adj||{};
   raw.players=t.players||{};raw.bets=t.bets||{};raw.rounds=t.rounds||{};raw.lots=t.lots||{};
   var n=raw.dice?raw.dice.n:0;if(DICE_SEEN===undefined)DICE_SEEN=n;else if(n&&n!==DICE_SEEN){DICE_SEEN=n;startRoll()}
   LOADED=true;R();
@@ -573,6 +663,7 @@ function apply(t){
   if(DB_URL&&window.firebase){try{S=fbStore(DB_URL)}catch(e){S=null}}
   if(!S){S=memStore();CONN='local'}
   S.listen(apply);
+  setInterval(tick,50);
 })();
 })();
 </script>
