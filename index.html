@@ -105,6 +105,7 @@ input:focus-visible,select:focus-visible{outline:0;border-color:var(--brand);box
 .me-meta span.up{color:#D92B34}.me-meta span.down{color:#1659DB}
 .win{display:flex;align-items:center;gap:12px;padding:16px;border-radius:16px;background:var(--tint);color:var(--tint-ink)}
 .win span{font-weight:700;font-size:14px;padding:3px 10px;border-radius:99px;background:var(--brand);color:var(--on-brand)}
+  .win em{margin-left:auto;font-style:normal;font-weight:700;font-size:14px;white-space:nowrap}
 .win b{font-size:28px;font-weight:800;line-height:1.15;overflow-wrap:anywhere;color:var(--ink)}
 .mine-res{font-size:22px;font-weight:800;line-height:1.3}
 .scroll{overflow-x:auto}
@@ -235,7 +236,7 @@ var ARM={key:'',until:0}, DICE_SEEN, ROLL_UNTIL=0, prevLots={}, composing=false,
 function loaded(){return LOADED}
 function derive(){
   var d=raw.cfg||{}, mult=Number(d.mult);if(!(mult>=1&&mult<=100))mult=2;
-  CFG={n:clamp(int(d.n,9),2,30),teams:clamp(int(d.teams,2),2,10),start:clamp(int(d.start,10000),1,1000000000),mult:mult};
+  CFG={n:clamp(int(d.n,9),2,30),teams:clamp(int(d.teams,2),2,10),start:clamp(int(d.start,10000),1,1000000000),mult:mult,bonus:clamp(int(d.bonus,10000),0,1000000000)};
   PL=[];PIDX={};
   for(var k in raw.players){var p=raw.players[k],nm=p?cleanName(p.name):'';if(nm&&/^n[0-9a-f]+$/.test(k))PL.push({id:k,name:nm,at:Number(p.at)||0})}
   PL.sort(function(a,b){return a.at-b.at||(a.id<b.id?-1:1)});
@@ -250,7 +251,8 @@ function derive(){
 }
 function nameOf(id){return PIDX[id]?PIDX[id].name:'(나간 사람)'}
 function rounds(){var a=[];for(var k in raw.rounds){var r=raw.rounds[k];if(r&&r.epoch===ST.epoch&&Number.isInteger(r.round)&&typeof r.winner==='string')a.push(r)}return a.sort(function(x,y){return x.round-y.round})}
-function deltaOf(r,id){var b=r.bets&&r.bets[id];if(!b||!(b.amount>0))return 0;var mm=Number(r.mult)>=1?Number(r.mult):2;return b.pick===r.winner?Math.round(b.amount*mm):-b.amount}
+function bonusOf(r){var n=Number(r.bonus);return n>0?n:0}
+function deltaOf(r,id){var b=r.bets&&r.bets[id],d=0;if(b&&b.amount>0){var mm=Number(r.mult)>=1?Number(r.mult):2;d=b.pick===r.winner?Math.round(b.amount*mm):-b.amount}return d+(id===r.winner?bonusOf(r):0)}
 function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});return bal}
 function ranks(bal){var o={};PL.forEach(function(p){o[p.id]=1+PL.filter(function(x){return bal[x.id]>bal[p.id]}).length});return o}
 function curBets(){var o={};for(var k in raw.bets){var b=raw.bets[k];if(b&&PIDX[k]&&b.epoch===ST.epoch&&b.round===ST.round&&PIDX[b.pick]&&Number.isInteger(b.amount)&&b.amount>0)o[k]=b}return o}
@@ -312,9 +314,9 @@ var ACTIONS={
   fix:function(){fixing=!fixing;winDraft=null;R()},
   settle:function(){
     var w=winDraft;if(!w||!PIDX[w])return;var rs=rounds(),ex=rs.filter(function(r){return r.round===ST.round})[0],doc;
-    if(ex){doc={epoch:ex.epoch,round:ex.round,winner:w,mult:ex.mult,bets:JSON.parse(JSON.stringify(ex.bets||{})),at:Date.now()}}
+    if(ex){doc={epoch:ex.epoch,round:ex.round,winner:w,mult:ex.mult,bonus:bonusOf(ex),bets:JSON.parse(JSON.stringify(ex.bets||{})),at:Date.now()}}
     else{var bal=balances(rs),cb=curBets(),bets={};for(var k in cb){var a=Math.min(cb[k].amount,bal[k]);if(a>0)bets[k]={pick:cb[k].pick,amount:a}}
-      doc={epoch:ST.epoch,round:ST.round,winner:w,mult:ST.mult,bets:bets,at:Date.now()}}
+      doc={epoch:ST.epoch,round:ST.round,winner:w,mult:ST.mult,bonus:CFG.bonus,bets:bets,at:Date.now()}}
     W(function(){return S.set('rounds/e'+ST.epoch+'r'+ST.round,doc).then(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'done',mult:doc.mult}))})})
      .then(function(ok){if(ok){winDraft=null;fixing=false;histSel=null;toast(ST.round+'라운드 결과를 확정했습니다.')}})},
   next:function(){fixing=false;winDraft=null;histSel=null;W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round+1,phase:'open',mult:CFG.mult}))})},
@@ -332,7 +334,8 @@ var ACTIONS={
     mult=Math.round(mult*10)/10;
     var start=int(d.start,0);if(!(start>=1)){toast('시작 금액을 1원 이상으로 입력해 주세요.');return}
     if(n<PL.length){toast('이미 '+PL.length+'명이 참가 중이에요. 총 인원은 그 이상이어야 합니다.');return}
-    var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult};
+    var bonus=int(d.bonus,-1);if(!(bonus>=0)){toast('1등 상금은 0원 이상으로 입력해 주세요.');return}
+    var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult,bonus:Math.min(bonus,1000000000)};
     W(function(){return S.set('game/config',doc).then(function(){if(ST.phase==='open')return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'open',mult:mult}))})})
      .then(function(ok){if(ok){cfgDirty=false;cfgDraft=null;toast('설정을 저장했습니다.');R()}})},
   rm:function(i){if(!armed('rm'+i))return;if(ACT===i)ACT=null;W(function(){return S.del('players/'+i)})},
@@ -346,19 +349,19 @@ var ACTIONS={
 };
 
 /* ---------- views ---------- */
-function betRows(betsOf,winner,mult,me){
-  var rows=PL.map(function(p,idx){var b=betsOf(p.id);return{p:p,idx:idx,b:b,d:winner==null?null:(b?(b.pick===winner?Math.round(b.amount*mult):-b.amount):0)}});
+function betRows(betsOf,winner,mult,me,bonus){
+  var rows=PL.map(function(p,idx){var b=betsOf(p.id);return{p:p,idx:idx,b:b,d:winner==null?null:(b?(b.pick===winner?Math.round(b.amount*mult):-b.amount):0)+(p.id===winner?(bonus||0):0)}});
   if(winner!=null)rows.sort(function(a,b){return b.d-a.d||a.idx-b.idx});
   var h='<div class="scroll"><table><thead><tr><th>이름</th><th>건 사람</th><th class="r">건 금액</th>'+(winner!=null?'<th class="r">손익</th>':'')+'</tr></thead><tbody>';
   rows.forEach(function(r){
-    h+='<tr'+(r.p.id===me?' class="mine"':'')+'><td>'+esc(r.p.name)+'</td>';
+    h+='<tr'+(r.p.id===me?' class="mine"':'')+'><td>'+esc(r.p.name)+(winner!=null&&r.p.id===winner?'<span class="hit">1등</span>':'')+'</td>';
     if(r.b)h+='<td>'+esc(nameOf(r.b.pick))+(winner!=null&&r.b.pick===winner?'<span class="hit">적중</span>':'')+'</td><td class="r">'+won(r.b.amount)+'</td>';
     else h+='<td class="zero">배팅 안 함</td><td class="r zero">0</td>';
     if(winner!=null)h+='<td class="r '+cls(r.d)+'">'+sg(r.d)+'</td>';
     h+='</tr>'});
   return h+'</tbody></table></div>';
 }
-function roundTable(rd,me){return betRows(function(id){var b=rd.bets&&rd.bets[id];return b&&b.amount>0?b:null},rd.winner,Number(rd.mult)>=1?Number(rd.mult):2,me)}
+function roundTable(rd,me){return betRows(function(id){var b=rd.bets&&rd.bets[id];return b&&b.amount>0?b:null},rd.winner,Number(rd.mult)>=1?Number(rd.mult):2,me,bonusOf(rd))}
 function calcText(){
   var me=meId();if(!me)return'';var bal=balances()[me],a=int(betDraft.amount,0);
   if(!(a>=1))return'금액을 입력하세요. 최대 '+won(bal)+'원까지 걸 수 있어요.';
@@ -397,16 +400,16 @@ function vRound(me,bal,rs){
     }
     if(PL.length){h+='<div class="field"><span class="lab">배팅 완료 '+cnt+' / '+PL.length+'</span><div class="chips">';
       PL.forEach(function(p){h+='<span class="tag'+(bets[p.id]?' ok':'')+'">'+esc(p.name)+'</span>'});
-      h+='</div></div><p class="sub">누구에게 얼마를 걸었는지는 배팅 마감 후에 공개됩니다.</p>'}
+      h+='</div></div><p class="sub">'+(CFG.bonus?'1등을 한 사람은 배팅과 별개로 상금 '+won(CFG.bonus)+'원을 받습니다. ':'')+'누구에게 얼마를 걸었는지는 배팅 마감 후에 공개됩니다.</p>'}
   }else if(ph==='locked'){
     h+='<p class="q">배팅이 마감됐습니다. 결과를 기다려 주세요.</p>'+betRows(function(id){return bets[id]||null},null,ST.mult,me);
   }else{
     var rd=rs.filter(function(r){return r.round===ST.round})[0];
     if(!rd)h+='<p class="sub">결과를 불러오는 중입니다.</p>';
     else{
-      h+='<div class="win"><span>1등</span><b>'+esc(nameOf(rd.winner))+'</b></div>';
+      h+='<div class="win"><span>1등</span><b>'+esc(nameOf(rd.winner))+'</b>'+(bonusOf(rd)?'<em>상금 +'+won(bonusOf(rd))+'원</em>':'')+'</div>';
       if(me){var d=deltaOf(rd,me);h+='<p class="mine-res '+cls(d)+'">'+esc(nameOf(me))+' 님 '+(d>0?sg(d)+'원 벌었습니다':d<0?won(-d)+'원 잃었습니다':'변동 없음')+'</p>'}
-      h+=roundTable(rd,me)+'<p class="sub">사회자가 다음 라운드를 열면 다시 배팅할 수 있습니다.</p>';
+      h+=roundTable(rd,me)+'<p class="sub">'+(bonusOf(rd)?'손익에는 1등 상금 '+won(bonusOf(rd))+'원이 포함돼 있습니다. ':'')+'사회자가 다음 라운드를 열면 다시 배팅할 수 있습니다.</p>';
     }
   }
   return h+'</section>';
@@ -424,7 +427,7 @@ function vRank(){
   else{
     var sel=rs.filter(function(r){return r.round===histSel})[0]||rs[rs.length-1];
     h+='<div class="chips">';rs.forEach(function(r){h+='<button class="chip" data-act="hist" data-i="'+r.round+'" aria-pressed="'+(r===sel)+'">'+r.round+'R</button>'});
-    h+='</div><p class="sub">'+sel.round+'라운드 · 1등 <b>'+esc(nameOf(sel.winner))+'</b> · 배당 '+fm(Number(sel.mult)||2)+'</p>'+roundTable(sel,me);
+    h+='</div><p class="sub">'+sel.round+'라운드 · 1등 <b>'+esc(nameOf(sel.winner))+'</b> · 배당 '+fm(Number(sel.mult)||2)+(bonusOf(sel)?' · 1등 상금 '+won(bonusOf(sel))+'원':'')+'</p>'+roundTable(sel,me);
   }
   return h+'</section>';
 }
@@ -468,7 +471,8 @@ function vAdmin(){
   }
   var picking=ph==='locked'||(ph==='done'&&fixing);
   if(picking){
-    h+='<p class="q">'+(fixing?'1등을 다시 골라 주세요.':'누가 1등인가요?')+'</p><div class="names">';
+    var bn=fixing?bonusOf(rounds().filter(function(r){return r.round===ST.round})[0]||{}):CFG.bonus;
+    h+='<p class="q">'+(fixing?'1등을 다시 골라 주세요.':'누가 1등인가요?')+'</p>'+(bn?'<p class="sub">확정하면 1등에게 상금 '+won(bn)+'원이 지급됩니다.'+(fixing?' 정정하면 상금도 새 1등에게 옮겨집니다.':'')+'</p>':'')+'<div class="names">';
     PL.forEach(function(p){h+='<button class="nm" data-act="win" data-i="'+p.id+'" aria-pressed="'+(winDraft===p.id)+'">'+esc(p.name)+'</button>'});
     h+='</div><div class="row"><button class="btn go" data-act="settle"'+(winDraft&&PIDX[winDraft]?'':' disabled')+'>'+(winDraft&&PIDX[winDraft]?esc(nameOf(winDraft))+' 1등으로 확정':'1등을 골라 주세요')+'</button>'+
       (fixing?'<button class="btn" data-act="fix">정정 취소</button>':'<button class="btn" data-act="reopen">배팅 다시 열기</button>')+'</div>';
@@ -493,13 +497,14 @@ function vAdmin(){
     (DRAW?'<button class="btn" data-act="enddraw">'+(isArmed('enddraw')?'한 번 더 누르면 닫습니다':'제비뽑기 닫기')+'</button>':'')+'</div></section>';
   /* settings */
   var src=JSON.stringify(CFG);
-  if(!cfgDraft||(!cfgDirty&&cfgSrc!==src)){cfgSrc=src;cfgDraft={n:String(CFG.n),teams:String(CFG.teams),start:String(CFG.start),mult:String(CFG.mult)}}
+  if(!cfgDraft||(!cfgDirty&&cfgSrc!==src)){cfgSrc=src;cfgDraft={n:String(CFG.n),teams:String(CFG.teams),start:String(CFG.start),mult:String(CFG.mult),bonus:String(CFG.bonus)}}
   h+='<section class="card"><h2>게임 설정</h2><div class="grid2">'+
     '<div class="field"><label for="cf-n">총 인원(정원)</label><input id="cf-n" type="text" inputmode="numeric" value="'+esc(cfgDraft.n)+'"></div>'+
     '<div class="field"><label for="cf-teams">팀 수</label><input id="cf-teams" type="text" inputmode="numeric" value="'+esc(cfgDraft.teams)+'"></div>'+
     '<div class="field"><label for="cf-start">시작 금액(원)</label><input id="cf-start" type="text" inputmode="numeric" value="'+esc(cfgDraft.start)+'"></div>'+
-    '<div class="field"><label for="cf-mult">기본 배당(배)</label><input id="cf-mult" type="text" inputmode="decimal" value="'+esc(cfgDraft.mult)+'"></div></div>'+
-    '<p class="sub">총 인원만큼만 이름을 적고 들어올 수 있습니다. 시작 금액을 게임 도중에 바꾸면 모든 사람 잔액에 그만큼 반영됩니다. 배당은 라운드마다 위에서 따로 바꿀 수 있습니다.</p><button class="btn primary" data-act="savecfg">설정 저장</button></section>';
+    '<div class="field"><label for="cf-mult">기본 배당(배)</label><input id="cf-mult" type="text" inputmode="decimal" value="'+esc(cfgDraft.mult)+'"></div>'+
+    '<div class="field"><label for="cf-bonus">1등 상금(원)</label><input id="cf-bonus" type="text" inputmode="numeric" value="'+esc(cfgDraft.bonus)+'"></div></div>'+
+    '<p class="sub">총 인원만큼만 이름을 적고 들어올 수 있습니다. 시작 금액을 게임 도중에 바꾸면 모든 사람 잔액에 그만큼 반영됩니다. 배당은 라운드마다 위에서 따로 바꿀 수 있습니다. 1등 상금은 1등으로 확정된 사람이 배팅 결과와 별개로 받는 돈이고, 0으로 두면 지급하지 않습니다.</p><button class="btn primary" data-act="savecfg">설정 저장</button></section>';
   /* reset */
   h+='<section class="card"><h2>초기화</h2><p class="sub">금액 초기화는 모든 사람을 시작 금액으로 되돌리고 1라운드부터 다시 시작합니다. 참가자는 그대로 남습니다. 되돌릴 수 없습니다.</p><div class="row">'+
     '<button class="btn danger" data-act="reset">'+(isArmed('reset')?'한 번 더 누르면 초기화':'금액 초기화')+'</button>'+
