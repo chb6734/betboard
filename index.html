@@ -239,7 +239,8 @@ function fbStore(url){
 
 /* ---------- state ---------- */
 var S=null, CONN='wait', LOADED=false;
-var raw={cfg:null,st:null,dice:null,draw:null,clock:null,players:{},bets:{},rounds:{},lots:{},adj:{}};
+var raw={cfg:null,st:null,dice:null,draw:null,clock:null,players:{},bets:{},rounds:{},lots:{},adj:{},loans:{}};
+var loanDraft='';
 var OFFSET=0, CLOCK, RANG=null, adjDraft='', tmDraft={m:'',s:''};
 var CFG, ST, DRAW, DICE, PL=[], PIDX={};
 var MYNAME='', nameDraft='', addDraft='';
@@ -252,7 +253,7 @@ var ARM={key:'',until:0}, DICE_SEEN, ROLL_UNTIL=0, prevLots={}, composing=false,
 function loaded(){return LOADED}
 function derive(){
   var d=raw.cfg||{}, mult=Number(d.mult);if(!(mult>=1&&mult<=100))mult=2;
-  CFG={n:clamp(int(d.n,9),2,30),teams:clamp(int(d.teams,2),2,10),start:clamp(int(d.start,10000),1,1000000000),mult:mult,bonus:clamp(int(d.bonus,10000),0,1000000000)};
+  CFG={n:clamp(int(d.n,9),2,30),teams:clamp(int(d.teams,2),2,10),start:clamp(int(d.start,10000),1,1000000000),mult:mult,bonus:clamp(int(d.bonus,10000),0,1000000000),rate:clamp(Number(d.rate)>=0?Number(d.rate):10,0,100)};
   PL=[];PIDX={};
   for(var k in raw.players){var p=raw.players[k],nm=p?cleanName(p.name):'';if(nm&&/^n[0-9a-f]+$/.test(k))PL.push({id:k,name:nm,at:Number(p.at)||0})}
   PL.sort(function(a,b){return a.at-b.at||(a.id<b.id?-1:1)});
@@ -270,14 +271,30 @@ function nameOf(id){return PIDX[id]?PIDX[id].name:'(나간 사람)'}
 function rounds(){var a=[];for(var k in raw.rounds){var r=raw.rounds[k];if(r&&r.epoch===ST.epoch&&Number.isInteger(r.round)&&typeof r.winner==='string')a.push(r)}return a.sort(function(x,y){return x.round-y.round})}
 function bonusOf(r){var n=Number(r.bonus);return n>0?n:0}
 function deltaOf(r,id){var b=r.bets&&r.bets[id],d=0;if(b&&b.amount>0){var mm=Number(r.mult)>=1?Number(r.mult):2;d=b.pick===r.winner?Math.round(b.amount*mm):-b.amount}return d+(id===r.winner?bonusOf(r):0)}
-function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});adjList().forEach(function(a){for(var id in a.amounts)if(bal[id]!=null)bal[id]+=Number(a.amounts[id])||0});return bal}
+function balances(rs){rs=rs||rounds();var bal={};PL.forEach(function(p){bal[p.id]=CFG.start});rs.forEach(function(r){PL.forEach(function(p){bal[p.id]+=deltaOf(r,p.id)})});adjList().forEach(function(a){for(var id in a.amounts)if(bal[id]!=null)bal[id]+=Number(a.amounts[id])||0});var c=loanState().cash;for(var id2 in c)if(bal[id2]!=null)bal[id2]+=c[id2];return bal}
+/* loans: cash is added at once; whatever is still owed when a round is settled grows by that round's interest rate */
+function loanState(){
+  var ev=[],k;for(k in raw.loans){var l=raw.loans[k];if(l&&l.epoch===ST.epoch&&PIDX[l.player])ev.push({p:l.player,amt:Number(l.amount)||0,r:int(l.round,1),at:Number(l.at)||0,done:false})}
+  ev.sort(function(x,y){return x.at-y.at});
+  var d={},it={},cash={};
+  function apply(e){e.done=true;cash[e.p]=(cash[e.p]||0)+e.amt;d[e.p]=Math.max(0,(d[e.p]||0)+e.amt)}
+  rounds().forEach(function(r){
+    ev.forEach(function(e){if(!e.done&&e.r<=r.round)apply(e)});
+    var rate=Number(r.rate)>0?Number(r.rate):0;if(!rate)return;
+    for(var id in d)if(d[id]>0){var x=Math.round(d[id]*rate/100);d[id]+=x;it[id]=(it[id]||0)+x}
+  });
+  ev.forEach(function(e){if(!e.done)apply(e)});
+  return{debt:d,interest:it,cash:cash};
+}
+function debts(){return loanState().debt}
+function netOf(bal){var d=debts(),o={};PL.forEach(function(p){o[p.id]=bal[p.id]-(d[p.id]||0)});return o}
 function adjList(){var a=[];for(var k in raw.adj){var x=raw.adj[k];if(x&&x.epoch===ST.epoch&&x.amounts&&typeof x.amounts==='object')a.push({id:k,team:int(x.team,0),sign:x.sign<0?-1:1,amount:Number(x.amount)||0,amounts:x.amounts,at:Number(x.at)||0})}return a.sort(function(p,q){return q.at-p.at})}
 function teamsNow(){var out=[];if(!DRAW)return out;var lm=lotMap();for(var t=0;t<DRAW.teams;t++){var m=[];for(var i in lm)if(DRAW.assign[i]===t&&PIDX[lm[i]])m.push(lm[i]);out.push({t:t,members:m})}return out}
 function now(){return Date.now()+OFFSET}
 function elapsed(){return CLOCK.acc+(CLOCK.run?Math.max(0,now()-CLOCK.t0):0)}
 function fmtClock(ms,up){var t=up?Math.ceil(ms/100):Math.floor(ms/100),m=Math.floor(t/600),sec=Math.floor(t/10)%60;return(m<10?'0':'')+m+':'+(sec<10?'0':'')+sec+'.'+(t%10)}
 function clockDoc(o){return{mode:o.mode,run:!!o.run,t0:o.t0||0,acc:o.acc||0,dur:o.dur}}
-function ranks(bal){var o={};PL.forEach(function(p){o[p.id]=1+PL.filter(function(x){return bal[x.id]>bal[p.id]}).length});return o}
+function ranks(bal){var n=netOf(bal),o={};PL.forEach(function(p){o[p.id]=1+PL.filter(function(x){return n[x.id]>n[p.id]}).length});return o}
 function curBets(){var o={};for(var k in raw.bets){var b=raw.bets[k];if(b&&PIDX[k]&&b.epoch===ST.epoch&&b.round===ST.round&&PIDX[b.pick]&&Number.isInteger(b.amount)&&b.amount>0)o[k]=b}return o}
 function meId(){if(ADMIN&&ACT&&PIDX[ACT])return ACT;if(!MYNAME)return null;var id=pid(MYNAME);return PIDX[id]?id:null}
 function lotMap(){var o={};if(!DRAW)return o;for(var k in raw.lots){var l=raw.lots[k],i=int(k.slice(1),-1);if(l&&l.draw===DRAW.id&&i>=0&&i<DRAW.members.length&&typeof l.player==='string')o[i]=l.player}return o}
@@ -357,9 +374,9 @@ var ACTIONS={
   fix:function(){fixing=!fixing;winDraft=null;R()},
   settle:function(){
     var w=winDraft;if(!w||!PIDX[w])return;var rs=rounds(),ex=rs.filter(function(r){return r.round===ST.round})[0],doc;
-    if(ex){doc={epoch:ex.epoch,round:ex.round,winner:w,mult:ex.mult,bonus:bonusOf(ex),bets:JSON.parse(JSON.stringify(ex.bets||{})),at:Date.now()}}
+    if(ex){doc={epoch:ex.epoch,round:ex.round,winner:w,mult:ex.mult,bonus:bonusOf(ex),rate:Number(ex.rate)>0?Number(ex.rate):0,bets:JSON.parse(JSON.stringify(ex.bets||{})),at:Date.now()}}
     else{var bal=balances(rs),cb=curBets(),bets={};for(var k in cb){var a=Math.min(cb[k].amount,bal[k]);if(a>0)bets[k]={pick:cb[k].pick,amount:a}}
-      doc={epoch:ST.epoch,round:ST.round,winner:w,mult:ST.mult,bonus:CFG.bonus,bets:bets,at:Date.now()}}
+      doc={epoch:ST.epoch,round:ST.round,winner:w,mult:ST.mult,bonus:CFG.bonus,rate:CFG.rate,bets:bets,at:Date.now()}}
     W(function(){return S.set('rounds/e'+ST.epoch+'r'+ST.round,doc).then(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'done',mult:doc.mult}))})})
      .then(function(ok){if(ok){winDraft=null;fixing=false;histSel=null;toast(ST.round+'라운드 결과를 확정했습니다.')}})},
   next:function(){fixing=false;winDraft=null;histSel=null;W(function(){return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round+1,phase:'open',mult:CFG.mult}))})},
@@ -378,9 +395,14 @@ var ACTIONS={
     var start=int(d.start,0);if(!(start>=1)){toast('시작 금액을 1원 이상으로 입력해 주세요.');return}
     if(n<PL.length){toast('이미 '+PL.length+'명이 참가 중이에요. 총 인원은 그 이상이어야 합니다.');return}
     var bonus=int(d.bonus,-1);if(!(bonus>=0)){toast('1등 상금은 0원 이상으로 입력해 주세요.');return}
-    var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult,bonus:Math.min(bonus,1000000000)};
+    var rate=Number(d.rate);if(!(rate>=0&&rate<=100)){toast('대출 이자는 0~100 사이 숫자로 입력해 주세요.');return}
+    var doc={n:n,teams:clamp(int(d.teams,2),2,10),start:Math.min(start,1000000000),mult:mult,bonus:Math.min(bonus,1000000000),rate:Math.round(rate*10)/10};
     W(function(){return S.set('game/config',doc).then(function(){if(ST.phase==='open')return S.set('game/state',stDoc({epoch:ST.epoch,round:ST.round,phase:'open',mult:mult}))})})
      .then(function(ok){if(ok){cfgDirty=false;cfgDraft=null;toast('설정을 저장했습니다.');R()}})},
+  loan:function(i){if(!PIDX[i])return;var a=loanDraft===''?CFG.start:int(loanDraft,0);if(!(a>=1)){toast('대출 금액을 입력해 주세요.');return}
+    W(function(){return S.set('loans/l'+Date.now(),{epoch:ST.epoch,player:i,amount:a,round:ST.phase==='done'?ST.round+1:ST.round,at:Date.now()})}).then(function(ok){if(ok)toast(nameOf(i)+' 님에게 '+won(a)+'원을 대출했습니다.'+(CFG.rate?' 못 갚으면 라운드마다 이자 '+CFG.rate+'%':''))})},
+  repay:function(i){if(!PIDX[i])return;var d=debts()[i]||0,b=balances()[i]||0,a=Math.min(d,Math.max(0,b));if(!(a>=1)){toast(d>0?'갚을 돈이 없어요.':'갚을 대출이 없어요.');return}
+    W(function(){return S.set('loans/l'+Date.now(),{epoch:ST.epoch,player:i,amount:-a,round:ST.phase==='done'?ST.round+1:ST.round,at:Date.now()})}).then(function(ok){if(ok)toast(nameOf(i)+' 님이 '+won(a)+'원을 갚았습니다.'+(d-a>0?' 남은 대출 '+won(d-a)+'원':''))})},
   give:function(i){adjust(+i,1)},
   take:function(i){adjust(+i,-1)},
   unadj:function(i){if(!armed('un'+i))return;W(function(){return S.del('adj/'+i)}).then(function(ok){if(ok)toast('지급·차감을 취소했습니다.')})},
@@ -393,7 +415,7 @@ var ACTIONS={
   rm:function(i){if(!armed('rm'+i))return;if(ACT===i)ACT=null;W(function(){return S.del('players/'+i)})},
   reset:function(){if(!armed('reset'))return;
     var rs=rounds(),ep=ST.epoch;
-    W(function(){return S.set('game/state',stDoc({epoch:ep+1,round:1,phase:'open',mult:CFG.mult})).then(function(){return S.del('adj')}).then(function(){
+    W(function(){return S.set('game/state',stDoc({epoch:ep+1,round:1,phase:'open',mult:CFG.mult})).then(function(){return S.del('adj')}).then(function(){return S.del('loans')}).then(function(){
       return rs.reduce(function(p,r){return p.then(function(){return S.del('rounds/e'+ep+'r'+r.round).catch(function(){})})},Promise.resolve())})})
      .then(function(ok){if(ok){histSel=null;winDraft=null;fixing=false;toast('모두 '+won(CFG.start)+'원, 1라운드로 초기화했습니다.')}})},
   clearall:function(){if(!armed('clearall'))return;var ids=PL.map(function(p){return p.id});ACT=null;
@@ -431,7 +453,7 @@ function vMe(me,bal,rk,rs){
   var last=rs.length?deltaOf(rs[rs.length-1],me):null,act=ADMIN&&ACT===me;
   return '<section class="me"><div class="me-top"><span class="me-name">'+(act?'대신 입력 중 · ':'')+esc(nameOf(me))+'</span><button class="link" data-act="leave">'+(act?'대신 입력 끝내기':'다른 이름으로 들어가기')+'</button></div>'+
     '<div class="me-bal num">'+won(bal[me])+'<small>원</small></div>'+
-    '<div class="me-meta"><span>'+rk[me]+'등 / '+PL.length+'명</span>'+(last!=null?'<span class="'+cls(last)+'">직전 라운드 '+sg(last)+'</span>':'')+'</div></section>';
+    '<div class="me-meta"><span>'+rk[me]+'등 / '+PL.length+'명</span>'+((debts()[me]||0)>0?'<span class="down">대출 '+won(debts()[me])+'원</span>':'')+(last!=null?'<span class="'+cls(last)+'">직전 라운드 '+sg(last)+'</span>':'')+'</div></section>';
 }
 function vRound(me,bal,rs){
   var ph=ST.phase,bets=curBets(),cnt=Object.keys(bets).length;
@@ -468,12 +490,12 @@ function vRound(me,bal,rs){
 }
 function vBet(){var me=meId(),rs=rounds(),bal=balances(rs),rk=ranks(bal);return(me?vMe(me,bal,rk,rs):vJoin())+vRound(me,bal,rs)}
 function vRank(){
-  var me=meId(),rs=rounds(),bal=balances(rs),rk=ranks(bal),order=PL.slice().sort(function(a,b){return bal[b.id]-bal[a.id]||a.at-b.at});
+  var me=meId(),rs=rounds(),bal=balances(rs),rk=ranks(bal),net=netOf(bal),dbt=debts(),order=PL.slice().sort(function(a,b){return net[b.id]-net[a.id]||a.at-b.at});
   var h='<section class="card"><header class="rh"><h2>현재 순위</h2><span class="tag">끝난 라운드 '+rs.length+'개</span></header>';
   if(!PL.length)h+='<p class="sub">아직 참가자가 없습니다. 배팅 탭에서 이름을 적고 들어오면 여기에 표시됩니다.</p>';
-  else{h+='<ol class="lb">';order.forEach(function(p){var t=bal[p.id]-CFG.start;
-    h+='<li class="'+(p.id===me?'mine ':'')+(rk[p.id]===1&&rs.length?'first':'')+'"><span class="rk">'+rk[p.id]+'</span><span class="who">'+esc(p.name)+(p.id===me?' (나)':'')+'</span><span class="amount">'+won(bal[p.id])+'원<small class="'+cls(t)+'">누적 '+sg(t)+'</small></span></li>'});
-    h+='</ol>'}
+  else{h+='<ol class="lb">';order.forEach(function(p){var t=net[p.id]-CFG.start,db=dbt[p.id]||0;
+    h+='<li class="'+(p.id===me?'mine ':'')+(rk[p.id]===1&&rs.length?'first':'')+'"><span class="rk">'+rk[p.id]+'</span><span class="who">'+esc(p.name)+(p.id===me?' (나)':'')+'</span><span class="amount">'+(net[p.id]<0?'−'+won(-net[p.id]):won(net[p.id]))+'원<small class="'+cls(t)+'">누적 '+sg(t)+'</small>'+(db>0?'<small class="zero">보유 '+won(bal[p.id])+' · 대출 '+won(db)+'</small>':'')+'</span></li>'});
+    h+='</ol>';if(Object.keys(dbt).some(function(k){return dbt[k]>0}))h+='<p class="sub">대출받은 사람은 보유 금액에서 갚을 돈(이자 포함)을 뺀 금액으로 순위를 매깁니다.</p>'}
   h+='</section><section class="card"><h2>라운드별 손익</h2>';
   if(!rs.length)h+='<p class="sub">아직 끝난 라운드가 없습니다. 사회자가 1등을 확정하면 여기에 기록됩니다.</p>';
   else{
@@ -545,6 +567,14 @@ function vTeamAdj(){
   if(al.length){h+='<div class="field"><span class="lab">내역</span>';al.slice(0,8).forEach(function(a){h+='<div class="trow">'+adjLabel(a)+'<button class="btn small" data-act="unadj" data-i="'+a.id+'">'+(isArmed('un'+a.id)?'한 번 더':'취소')+'</button></div>'});h+='</div>'}
   return h+'</section>';
 }
+function vLoan(){
+  var bal=balances(),ls=loanState(),dbt=ls.debt,h='<section class="card"><header class="rh"><h2>대출</h2>'+(CFG.rate?'<span class="odds">라운드당 이자 '+CFG.rate+'%</span>':'')+'</header>';
+  if(!PL.length)return h+'<p class="sub">참가자가 들어오면 여기서 대출해 줄 수 있습니다.</p></section>';
+  h+='<div class="field"><label for="loan-amt">대출 금액(원)</label><input id="loan-amt" type="text" inputmode="numeric" autocomplete="off" value="'+esc(loanDraft)+'" placeholder="비워 두면 시작 금액 '+won(CFG.start)+'원"></div>';
+  PL.slice().sort(function(a,b){return(bal[a.id]<1?0:1)-(bal[b.id]<1?0:1)||a.at-b.at}).forEach(function(p){var d=dbt[p.id]||0,broke=bal[p.id]<1;
+    h+='<div class="trow"><span>'+esc(p.name)+(broke?' <i class="tag" style="font-style:normal;background:var(--up);color:#fff">탕진</i>':'')+'<br><small class="zero">보유 '+won(bal[p.id])+'원'+(d>0?' · 갚을 돈 '+won(d)+'원'+(ls.interest[p.id]?' (이자 '+won(Math.min(ls.interest[p.id],d))+'원 포함)':''):'')+'</small></span><button class="btn small go" data-act="loan" data-i="'+p.id+'">대출</button>'+(d>0?'<button class="btn small" data-act="repay" data-i="'+p.id+'">갚기</button>':'')+'</div>'});
+  return h+'<p class="sub">대출금은 바로 보유 금액에 더해져 배팅에 쓸 수 있습니다. '+(CFG.rate?'라운드 결과를 확정할 때까지 못 갚은 돈에는 라운드마다 이자 '+CFG.rate+'%가 붙습니다. ':'')+'갚기를 누르면 보유 금액에서 갚을 수 있는 만큼 갚습니다. 순위는 보유 금액에서 갚을 돈을 뺀 금액으로 매깁니다.</p></section>';
+}
 function vAdmin(){
   if(!ADMIN)return'<section class="card"><h2>관리자 로그인</h2><p class="sub">사회자만 들어갈 수 있습니다. 비밀번호를 입력하세요.</p><form id="pwf" class="field"><label for="pw">비밀번호</label><input id="pw" type="password" inputmode="numeric" autocomplete="off" value="'+esc(pwDraft)+'">'+(pwErr?'<p class="err">비밀번호가 맞지 않습니다.</p>':'')+'<button class="btn primary" type="submit">들어가기</button></form></section>';
   var bets=curBets(),ph=ST.phase,h='';
@@ -568,7 +598,7 @@ function vAdmin(){
     h+='<p class="q">1등: '+(rd?esc(nameOf(rd.winner)):'')+' · 손익은 배팅·순위 탭에 공개됐습니다.</p><div class="row"><button class="btn go" data-act="next">'+(ST.round+1)+'라운드 시작</button><button class="btn" data-act="fix">1등 정정</button></div>';
   }
   h+='</section>';
-  h+=vTeamAdj()+vClockCtl(true);
+  h+=vLoan()+vTeamAdj()+vClockCtl(true);
   /* players */
   h+='<section class="card"><header class="rh"><h2>참가자</h2><span class="tag">'+PL.length+' / '+CFG.n+'명</span></header><p class="sub">참가자는 배팅 탭에서 이름을 적고 직접 들어옵니다. 미리 넣어 두거나 대신 넣어 줄 수도 있습니다.</p>';
   if(PL.length){h+='<ul class="plist">';PL.forEach(function(p){h+='<li><span>'+esc(p.name)+'</span><button class="btn small'+(isArmed('rm'+p.id)?' danger':'')+'" data-act="rm" data-i="'+p.id+'">'+(isArmed('rm'+p.id)?'한 번 더 누르면 삭제':'내보내기')+'</button></li>'});h+='</ul>'}
@@ -584,16 +614,17 @@ function vAdmin(){
     (DRAW?'<button class="btn" data-act="enddraw">'+(isArmed('enddraw')?'한 번 더 누르면 닫습니다':'제비뽑기 닫기')+'</button>':'')+'</div></section>';
   /* settings */
   var src=JSON.stringify(CFG);
-  if(!cfgDraft||(!cfgDirty&&cfgSrc!==src)){cfgSrc=src;cfgDraft={n:String(CFG.n),teams:String(CFG.teams),start:String(CFG.start),mult:String(CFG.mult),bonus:String(CFG.bonus)}}
+  if(!cfgDraft||(!cfgDirty&&cfgSrc!==src)){cfgSrc=src;cfgDraft={n:String(CFG.n),teams:String(CFG.teams),start:String(CFG.start),mult:String(CFG.mult),bonus:String(CFG.bonus),rate:String(CFG.rate)}}
   h+='<section class="card"><h2>게임 설정</h2><div class="grid2">'+
     '<div class="field"><label for="cf-n">총 인원(정원)</label><input id="cf-n" type="text" inputmode="numeric" value="'+esc(cfgDraft.n)+'"></div>'+
     '<div class="field"><label for="cf-teams">팀 수</label><input id="cf-teams" type="text" inputmode="numeric" value="'+esc(cfgDraft.teams)+'"></div>'+
     '<div class="field"><label for="cf-start">시작 금액(원)</label><input id="cf-start" type="text" inputmode="numeric" value="'+esc(cfgDraft.start)+'"></div>'+
     '<div class="field"><label for="cf-mult">기본 배당(배)</label><input id="cf-mult" type="text" inputmode="decimal" value="'+esc(cfgDraft.mult)+'"></div>'+
-    '<div class="field"><label for="cf-bonus">1등 상금(원)</label><input id="cf-bonus" type="text" inputmode="numeric" value="'+esc(cfgDraft.bonus)+'"></div></div>'+
+    '<div class="field"><label for="cf-bonus">1등 상금(원)</label><input id="cf-bonus" type="text" inputmode="numeric" value="'+esc(cfgDraft.bonus)+'"></div>'+
+    '<div class="field"><label for="cf-rate">대출 이자(라운드당 %)</label><input id="cf-rate" type="text" inputmode="decimal" value="'+esc(cfgDraft.rate)+'"></div></div>'+
     '<p class="sub">총 인원만큼만 이름을 적고 들어올 수 있습니다. 시작 금액을 게임 도중에 바꾸면 모든 사람 잔액에 그만큼 반영됩니다. 배당은 라운드마다 위에서 따로 바꿀 수 있습니다. 1등 상금은 1등으로 확정된 사람이 배팅 결과와 별개로 받는 돈이고, 0으로 두면 지급하지 않습니다.</p><button class="btn primary" data-act="savecfg">설정 저장</button></section>';
   /* reset */
-  h+='<section class="card"><h2>초기화</h2><p class="sub">금액 초기화는 모든 사람을 시작 금액으로 되돌리고 1라운드부터 다시 시작합니다. 참가자는 그대로 남습니다. 되돌릴 수 없습니다.</p><div class="row">'+
+  h+='<section class="card"><h2>초기화</h2><p class="sub">금액 초기화는 모든 사람을 시작 금액으로 되돌리고(대출·팀 지급 내역 포함) 1라운드부터 다시 시작합니다. 참가자는 그대로 남습니다. 되돌릴 수 없습니다.</p><div class="row">'+
     '<button class="btn danger" data-act="reset">'+(isArmed('reset')?'한 번 더 누르면 초기화':'금액 초기화')+'</button>'+
     '<button class="btn" data-act="clearall">'+(isArmed('clearall')?'한 번 더 누르면 삭제':'참가자 전체 삭제')+'</button></div>'+
     '<button class="btn" data-act="lock">관리자 화면 잠그기</button></section>';
@@ -641,6 +672,7 @@ document.addEventListener('input',function(e){
   else if(id==='pw'){pwDraft=t.value}
   else if(id==='nm'){nameDraft=t.value}
   else if(id==='addnm'){addDraft=t.value}
+  else if(id==='loan-amt'){var l=t.value.replace(/[^\d]/g,'').slice(0,10);if(l!==t.value)t.value=l;loanDraft=l}
   else if(id==='adj-amt'){var a=t.value.replace(/[^\d]/g,'').slice(0,10);if(a!==t.value)t.value=a;adjDraft=a}
   else if(id==='tm-min'){tmDraft.m=t.value.replace(/[^\d]/g,'').slice(0,3);if(t.value!==tmDraft.m)t.value=tmDraft.m}
   else if(id==='tm-sec'){tmDraft.s=t.value.replace(/[^\d]/g,'').slice(0,4);if(t.value!==tmDraft.s)t.value=tmDraft.s}
@@ -651,7 +683,7 @@ window.addEventListener('hashchange',function(){lotSel=null;render();window.scro
 
 /* ---------- boot ---------- */
 function apply(t){
-  var g=t.game||{};raw.cfg=g.config||null;raw.st=g.state||null;raw.dice=g.dice||null;raw.draw=g.draw||null;raw.clock=g.clock||null;raw.adj=t.adj||{};
+  var g=t.game||{};raw.cfg=g.config||null;raw.st=g.state||null;raw.dice=g.dice||null;raw.draw=g.draw||null;raw.clock=g.clock||null;raw.adj=t.adj||{};raw.loans=t.loans||{};
   raw.players=t.players||{};raw.bets=t.bets||{};raw.rounds=t.rounds||{};raw.lots=t.lots||{};
   var n=raw.dice?raw.dice.n:0;if(DICE_SEEN===undefined)DICE_SEEN=n;else if(n&&n!==DICE_SEEN){DICE_SEEN=n;startRoll()}
   LOADED=true;R();
